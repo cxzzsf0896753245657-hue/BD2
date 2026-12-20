@@ -1,7 +1,7 @@
 """記錄資料更新時間與新增的服裝（網站顯示在資料表上方）。資料沒變就不改，避免每天都產生提交。"""
 import datetime, hashlib, json, os
 from common import ROOT, RAW, load_json, save_json
-FILES = ['costumes', 'characters', 'gear', 'bossSkills', 'bosses', 'modes']
+FILES = ['costumes', 'characters', 'gear', 'bossSkills', 'bosses', 'modes', 'helpers']
 h = hashlib.sha256()
 for f in FILES: h.update(open(os.path.join(ROOT, 'data', f + '.json'), 'rb').read())
 digest = h.hexdigest()[:16]

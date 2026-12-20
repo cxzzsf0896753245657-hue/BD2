@@ -36,7 +36,7 @@ const saveBuild = () => store.set('build', build);
 const coB = c => build.co[c.id] || {lv:5, p:[true, true, true, true]};
 const chB = c => build.ch[c.ch] || {eng:false, awk:false, perm:false, bond:false};
 const CH_PARTS = [['eng', '刻印'], ['awk', '覺醒']];
-let G = {items:[], main:{}, sub:{}, extra:{}, refine:{}, subKeys:{}}, BS = [];
+let G = {items:[], main:{}, sub:{}, extra:{}, refine:{}, subKeys:{}}, BS = [], HELP = {};
 const SLOTS = ['Weapon', 'Armor', 'Helmet', 'Jewelry', 'Gloves'];
 const SLOT_ZH = {Weapon:'武器', Armor:'盔甲', Helmet:'頭盔', Jewelry:'飾品', Gloves:'手套'};
 const GKEY = {ATK:'atk', 'ATK%':'atkP', MATK:'matk', 'MATK%':'matkP', HP:'hp', 'HP%':'hpP', CR:'cr', CDMG:'cd', DEF:'defP', MDEF:'mresP'};
@@ -82,10 +82,12 @@ function recGear(ch, cid, ri, enemy, withEx){
 }
 const enemyOf = cfg => cfg.bossAtk === 'MATK' ? 'magic' : 'physical';
 function gearOf(ch, cfg){
+  if(cfg.noGear) return {g:{}, src:'none'};
   const g = build.gear[ch];
   if(g && SLOTS.some(k => g[k]?.id)) return {g, src:'custom'};
   if(cfg.gearDef === 'none') return {g:{}, src:'none'};
-  if(cfg.gearDef === 'rec' || cfg.gearDef === 'recEx'){ const r = recGear(ch, null, 0, enemyOf(cfg), cfg.gearDef === 'recEx'); if(r) return {g:r, src:'rec'} }
+  // 推薦沒列的部位（輔助的推薦常只有武器、手套）用 UR4 畢業配裝補上
+  if(cfg.gearDef === 'rec' || cfg.gearDef === 'recEx'){ const r = recGear(ch, null, 0, enemyOf(cfg), cfg.gearDef === 'recEx'); if(r) return {g:{...presetGear(ch), ...r}, src:'rec'} }
   return {g:presetGear(ch), src:'preset'};
 }
 function gearStats(ch, cfg){
@@ -164,7 +166,7 @@ function derive(c, cfg){
     _pots:on, _pctNote:pctNote, _valsB:valsB.length ? valsB : [{}], _burstMax:bu, _plusPot:plusPot, _ord:regen && !dealer ? 0 : dealer ? 2 : 1, _gear:gear, _lvScale:lvScale};
 }
 
-const SETTINGS = ['mode','boss','ev','tower','gboss','cuEl','aSize','sAll','sBorrow','sCond','sBurst','sTurns','sGearDef','sWp','sSpAuto','sSP','sRec','sMax','sSize','sDef','sAdvP','sDis'];
+const SETTINGS = ['mode','boss','ev','tower','gboss','cuEl','aSize','sAll','sBorrow','sCond','sBurst','sTurns','sGearDef','sWp','sLance','sLanceT','sSpAuto','sSP','sRec','sMax','sSize','sDef','sAdvP','sDis'];
 
 function readSettings(){
   const v = id => {const e = $(id); return e.type === 'checkbox' ? e.checked : e.value};
@@ -311,11 +313,18 @@ function solve(cfg, pool){
   const reqE = cfg.req ? Object.entries(cfg.req) : [];
   const cand = new Set();
   // 依某組設定排出單人輸出與輔助價值，從一批服裝裡挑候選：前 nd 名輸出＋前 nsup 名輔助，再補足屬性條件需要的
+  // 排名用逐回合模擬：單人輸出＝自己打幾回合；輔助價值＝加進「最強 3 名輸出」後多出的傷害
+  const simDeals = (c, k) => ((c.ef || []).some(e => e.k === 'dmg') || (c.summons || []).some(s => s.ef.some(e => e.k === 'dmg'))) && (!k.only || c.dt === k.only);
   const rank = k => {
-    const solo = new Map(pool.map(c => [c, evaluate([c], {...k, sp: 99}) || 0]));
-    const sv = new Map(pool.map(c => [c, supportValue(c, k)]));
+    const kk = {...k, bossOn:k.bossOn || []};
+    const solo = new Map(pool.map(c => [c, SIM.simulate([c], kk) || 0]));
+    for(const c of pool) c._solo = solo.get(c);
+    const ref = [];
+    for(const c of pool.filter(c => simDeals(c, k)).sort((a, b) => solo.get(b) - solo.get(a))){ if(ref.length >= 3) break; if(!ref.some(r => r.ch === c.ch)) ref.push(c) }
+    const base = ref.length ? SIM.simulate(ref, kk) : 0;
+    const sv = new Map(pool.map(c => [c, ref.includes(c) || (!cfg.sameCh && ref.some(r => r.ch === c.ch)) ? supportValue(c, k) : Math.max(0, SIM.simulate([...ref, c], kk) - base - (simDeals(c, k) ? solo.get(c) : 0))]));
     return (src, nd, nsup, perEl) => {
-      const dealers = src.filter(c => deals(c, k)).sort((a, b) => solo.get(b) - solo.get(a));
+      const dealers = src.filter(c => simDeals(c, k)).sort((a, b) => solo.get(b) - solo.get(a));
       const topD = dealers.slice(0, nd);
       const sups = src.filter(c => !topD.includes(c) && sv.get(c) > 0).sort((a, b) => sv.get(b) - sv.get(a));
       topD.forEach(c => cand.add(c)); sups.slice(0, nsup).forEach(c => cand.add(c));
@@ -336,7 +345,7 @@ function solve(cfg, pool){
   shortlist(rank(cfg), na, ns);
   // 計入條件效果時，排名會變；把不計條件時的前段班也放進候選，免得好隊伍被擠掉
   if(cfg.cond) shortlist(rank({...cfg, cond:false}), na, ns);
-  for(const c of pool) c._solo = evaluate([c], {...cfg, sp: 99}) || 0;
+  for(const c of pool) c._solo = SIM.simulate([c], cfg) || 0;
   const list = [...cand];
   const cnt = Object.fromEntries(reqE.map(([e]) => [e, 0]));
   const distinct = cfg.sameCh ? list.length : new Set(list.map(c => c.ch)).size;
@@ -363,9 +372,36 @@ function solve(cfg, pool){
     }
   };
   while(size > 0){ rec(0); if(best.length || reqE.length) break; size-- }
-  // 逐回合模擬（冷卻、SP、持續傷害、爆發、首領狀態）重新排名
-  const sim = best.map(([, team]) => [SIM.simulate(team, cfg), team]).sort((a, b) => b[0] - a[0]).slice(0, 5);
-  return {best:sim, candCount: list.length, size, screened:best.length};
+  // 另外用逐回合模擬做集束搜尋（一次加一人、每步留最好的 40 組），補上簡化公式可能漏掉的隊伍
+  const beam = beamSearch(list, size, cfg, reqE);
+  const seen = new Set(), pool2 = [];
+  for(const team of [...best.map(([, t]) => t), ...beam]){ const key = team.map(c => c.id).sort().join('|'); if(!seen.has(key)){ seen.add(key); pool2.push(team) } }
+  // 逐回合模擬（冷卻、SP、持續傷害、爆發、首領狀態、召喚物）重新排名
+  const sim = pool2.map(team => [SIM.simulate(team, cfg), team]).sort((a, b) => b[0] - a[0]).slice(0, 5);
+  return {best:sim, candCount: list.length, size, screened:pool2.length};
+}
+function beamSearch(list, size, cfg, reqE){
+  const W = 40;
+  let beam = [[]];
+  for(let step = 0; step < size; step++){
+    const next = new Map();
+    for(const team of beam){
+      const borrowed = team.filter(c => cfg.borrow && !owned.has(c.id)).length;
+      for(const c of list){
+        if(team.includes(c)) continue;
+        if(!cfg.sameCh && team.some(p => p.ch === c.ch)) continue;
+        if(cfg.borrow && !owned.has(c.id) && borrowed >= 2) continue;
+        const t2 = [...team, c];
+        if(reqE.length){ const left = size - t2.length; const def = reqE.reduce((s, [e, n]) => s + Math.max(0, n - t2.filter(x => x.el === e).length), 0); if(def > left) continue }
+        const key = t2.map(x => x.id).sort().join('|');
+        if(next.has(key)) continue;
+        next.set(key, [SIM.simulate(t2, cfg), t2]);
+      }
+    }
+    beam = [...next.values()].sort((a, b) => b[0] - a[0]).slice(0, W).map(x => x[1]);
+    if(!beam.length) return [];
+  }
+  return beam;
 }
 
 /* ---------- 關卡 ---------- */
@@ -379,7 +415,7 @@ function stageNow(){
     st.boss = b; st.el = b.el; st.tpl = b.tpl != null ? BS.find(x => x.kind === 'monster-hunt' && x.id === b.tpl) : null;
     st.name = m === 'event' ? `第 ${b.season} 期活動` : `魔物討伐第 ${b.season} 期首領`;
     st.sub = `${b.start} 開始${b.rerun ? '・復刻' : ''}${b.start > new Date(Date.now() + 8 * 3600e3).toISOString().slice(0, 10) ? '・即將開始' : ''}`;
-    if(b.atk) st.lines.push(`首領用${b.atk === 'MATK' ? '魔法' : '物理'}攻擊。`);
+    if(b.atk){ st.lines.push(`首領用${b.atk === 'MATK' ? '魔法' : '物理'}攻擊。`); st.bossAtk = b.atk }
     if(m === 'event') st.lines.push('活動的一般關卡與挑戰關卡敵人沒有公開資料，這裡用該期活動魔物討伐首領計算；要打一般關卡可改用「自訂」選敵人屬性。');
   } else if(m === 'castle'){
     const t = TOWERS.find(x => x.id === s.tower) || TOWERS[0];
@@ -397,12 +433,15 @@ function stageNow(){
     st.size = 7; st.borrow = s.sBorrow;
     if(g){ st.name = guildName(g, list.indexOf(g)); st.el = g.element || 'None'; st.sub = zhDates(g.dates)
       st.tpl = BS.find(x => x.kind === 'guild-raid-boss' && x.en === g.name) || null;
-      if(g.atkType) st.lines.push(`首領用${g.atkType === 'Magic' ? '魔法' : '物理'}攻擊。`);
-      if(g.elementResistance && !st.tpl) st.lines.push(`首領有 ${g.elementResistance}% 屬性抗性（遊戲資料）。`) }
+      if(g.atkType){ const mg = /^(Magic|MATK)$/i.test(g.atkType); st.lines.push(`首領用${mg ? '魔法' : '物理'}攻擊。`); st.bossAtk = mg ? 'MATK' : 'ATK' }
+      if(g.elementResistance && !st.tpl){ st.lines.push(`首領有 ${g.elementResistance}% 屬性抗性（遊戲資料）。`); st.res = g.elementResistance } }
     st.lines.push('7 人隊伍，計分＝每級 500＋回合獎勵（80 − 3×(回合−1)）＋支援獎勵（不借 4、借 1 名 3、借 2 名 0）。');
     st.lines.push('排名看設定回合數內的總傷害；蘭斯洛特與首領 HP 沒有計算。');
   } else if(m === 'arena'){
     st.size = Math.max(3, Math.min(11, +s.aSize || 5)); st.spInf = true; st.sameCh = true; st.el = 'None';
+    // 黃金競技場：不吃裝備、技能沒有冷卻、第 5 回合起死亡時間技能停用（只算前 4 回合）
+    st.noGear = true; st.noCd = true; st.maxTurns = 4;
+    st.lines.push('競技場不吃裝備、技能沒有冷卻；第 5 回合起技能停用，最多算 4 回合。');
     st.name = '黃金競技場'; st.sub = '每週一季的自動 PvP';
     st.lines.push('技能不耗 SP、沒有冷卻、裝備不生效，同角色不同服裝可同時上場；計算以無屬性、不受 SP 限制的首輪傷害排名。');
     st.lines.push('每季的 Cost 上限與服裝 Cost 表沒有公開資料，這裡沒有套用；結果只看輸出，沒有考慮生存與對手隊伍。');
@@ -418,7 +457,8 @@ function cfgNow(){
   const bossOn = bossPresets(st).filter(p => p.on);
   return {sp:tsp ? tsp.start : n('sSP'), spRec:tsp ? tsp.recover : n('sRec'), maxSp:tsp ? (tsp.maxSp || 0) : n('sMax'), size:st.size,
     atk:0, hp:0, cr:0, cd:0, def: st.tower?.def ?? n('sDef'), adv:1 + n('sAdvP') / 100, advP:n('sAdvP'), dis:n('sDis'), defSp:4,
-    turns:Math.max(1, Math.min(20, n('sTurns') || 1)), burst:s.sBurst, gearDef:s.sGearDef, wp:st.tpl ? n('sWp') : 0, res:st.tpl?.res || 0, bossAtk:st.tpl?.atk, bossOn,
+    turns:Math.max(1, Math.min(st.maxTurns || 20, n('sTurns') || 1)), burst:s.sBurst, gearDef:st.noGear ? 'none' : s.sGearDef, noGear:!!st.noGear, noCd:!!st.noCd, wp:st.tpl ? n('sWp') : 0, res:st.tpl?.res ?? st.res ?? 0, bossAtk:st.tpl?.atk || st.bossAtk, bossOn,
+    helper:st.mode === 'guild' && n('sLance') > 0 && HELP.Lancelot ? {lv:n('sLance'), from:Math.max(1, n('sLanceT') || 1), data:HELP.Lancelot} : null,
     cond:s.sCond, all:s.sAll, enemy:st.el, req:st.req, only:st.only, spInf:!!st.spInf, sameCh:!!st.sameCh, borrow:!!st.borrow, mode:st.mode, st};
 }
 const BOSS_ZH = {all:'', physical:'物理', magic:'魔法', fire:'火屬性', water:'水屬性', wind:'風屬性', light:'光屬性', dark:'暗屬性'};
@@ -526,9 +566,11 @@ function teamCard(rank, team, cfg, top){
     if(x.skip){ lines.push(`<li class="muted">第 ${x.t} 回合　${esc(nameOf(x.c))}：${esc(x.skip)}，沒有出手</li>`); continue }
     const h = x.hit;
     const parts = h ? `：${h.kind === 'fixed' ? '固定傷害 ' : ''}${fmt(h.base)} × ${Math.round(h.pct * 10) / 10}% × ${h.hits} 擊 × 攻擊加成 ${(1 + h.atkBuf / 100).toFixed(2)} × 暴擊 ${h.crit.toFixed(2)} × 增傷易傷 ${(1 + (h.up + h.vuln) / 100).toFixed(2)} × 屬性 ${h.elem.toFixed(2)} × 防禦 ${h.def.toFixed(2)}${h.barrier < 1 ? ` × 防護罩 ${h.barrier.toFixed(2)}` : ''}${h.wp > 1 ? ` × 弱點 ${h.wp.toFixed(2)}` : ''}（連鎖另計）` : '';
-    lines.push(`<li>第 ${x.t} 回合　<b>${esc(nameOf(x.c))}</b>${x.bl ? `（爆發 ${x.bl}）` : ''}　${x.dmg ? fmt(x.dmg) : '輔助'}${esc(parts)}</li>`);
+    lines.push(`<li>第 ${x.t} 回合　<b>${esc(x.label ? (x.c.cid === 'Lancelot' ? `盟友 ${x.label}` : `${nameOf(x.c)} 的召喚物「${x.label}」`) : nameOf(x.c))}</b>${x.bl ? `（爆發 ${x.bl}）` : ''}　${x.dmg ? fmt(x.dmg) : '輔助'}${esc(parts)}</li>`);
   }
   const notes = [];
+  if(r.helper) notes.push(`<li>盟友蘭斯洛特 Lv${cfg.helper.lv}（第 ${cfg.helper.from}～${cfg.helper.from + 5} 回合）另外造成 ${fmt(r.helper)}，已算進總傷害；隊員的傷害條不含這部分。</li>`);
+  if(cfg.turns >= 11) notes.push('<li>第 11 回合起計入死亡時間（每 2 回合雙方各加攻擊 +100%、防禦 −100%、增傷 +50%）。</li>');
   if(cfg.bossOn.length) notes.push(`<li>計入的首領效果：${esc(cfg.bossOn.map(p => p.label).join('、'))}</li>`);
   const miss = [...new Set(team.flatMap(c => c.efNotes || []))];
   if(miss.length) notes.push(`<li>沒有算進去：${esc(miss.join('、'))}</li>`);
@@ -629,7 +671,7 @@ function recPanel(ch){
 }
 function coTile(c){
   const b = coB(c), own = owned.has(c.id);
-  const pots = (c.pots || []).map((p, i) => `<button type="button" class="pt${b.p[i] !== false ? ' on' : ''}${p.k === 'none' ? ' nc' : ''}" data-id="${esc(c.id)}" data-i="${i}" aria-pressed="${b.p[i] !== false}" title="${esc(p.t)}${p.k === 'none' ? '（本版不計入計算）' : ''}">${esc(potShort(p))}</button>`).join('');
+  const pots = (c.pots || []).map((p, i) => `<button type="button" class="pt${b.p[i] !== false ? ' on' : ''}${p.k === 'none' && !/^追加效果/.test(p.t) ? ' nc' : ''}" data-id="${esc(c.id)}" data-i="${i}" aria-pressed="${b.p[i] !== false}" title="${esc(p.t)}${p.k === 'none' && !/^追加效果/.test(p.t) ? '（首領戰不影響傷害）' : ''}">${esc(potShort(p))}</button>`).join('');
   const bur = (c.bursts || []).length ? `<select class="bu" data-id="${esc(c.id)}" aria-label="${esc(nameOf(c))} 爆發階段" title="${esc(c.bursts.map(x => `階段 ${x.lv}（SP ${x.sp}）：${x.t}`).join('\n'))}"><option value="0">爆發未開</option>${c.bursts.map(x => `<option value="${x.lv}" ${+(b.bu ?? 0) === x.lv ? 'selected' : ''}>爆發 ${x.lv}</option>`).join('')}</select>` : '';
   const tree = c.tree || [];
   const tot = tree.reduce((s, n) => s + n.n, 0), on = tree.reduce((s, n) => s + treeN(c, n), 0);
@@ -670,7 +712,7 @@ function renderData(){
   $('dtable').tBodies[0].innerHTML = rows.map(c => `<tr><td><div class="nm">${av(c)}<div><b>${esc(nameOf(c))}</b>${c.skill ? `<small>${esc(c.skill)}</small>` : ''}</div></div></td><td>${elChip(c.el)} ${c.dt === 'Magic' ? '魔法' : '物理'}</td><td>${esc(ROLE[c.role] || c.role || '')}</td>
     <td>${c.spLv ? `${c.spLv[0]}→${c.spLv[5]}` : (c.sp ?? '—')} / ${c.cd ?? '—'}</td><td>${esc(TGT[c.tgt] || c.tgt || '—')}</td>
     <td>${c.pct != null ? `${c.pct}% × ${c.hits ?? '?'}${c.scale && c.scale !== 'ATK' && c.scale !== 'MATK' ? `（${esc(SCALE[c.scale] || '特殊計算')}）` : ''}` : '—'}</td>
-    <td class="txt">${(c.pots || []).length ? c.pots.map(p => esc(p.t)).join('<br>') : '<span class="muted">缺資料</span>'}${(c.bursts || []).length ? `<br><b>爆發</b>：${c.bursts.map(x => `${x.lv}（SP ${x.sp}）${esc(x.t)}`).join('；')}` : ''}</td><td class="gap">${esc(c.missing.join('、'))}</td>
+    <td class="txt">${(c.pots || []).length ? c.pots.map(p => esc(p.t)).join('<br>') : '<span class="muted">缺資料</span>'}${(c.bursts || []).length ? `<br><b>爆發</b>：${c.bursts.map(x => `${x.lv}（SP ${x.sp}）${esc(x.t)}`).join('；')}` : ''}${(c.summons || []).length ? `<br><b>召喚物</b>：${c.summons.map(x => esc(x.n) + (x.stay ? `（常駐，每回合 SP ${x.sp}）` : '（出手一次）')).join('、')}` : ''}</td><td class="gap">${esc(c.missing.join('、'))}</td>
     <td>${c.src ? `<a href="${esc(c.src)}">來源</a>` : ''}</td></tr>`).join('');
 }
 
@@ -723,6 +765,7 @@ async function boot(){
   try{
     const [c, b, m, h, g, bs] = await Promise.all(['costumes', 'bosses', 'modes', 'characters', 'gear', 'bossSkills'].map(n => fetch(`data/${n}.json`).then(r => r.json())));
     G = g; BS = bs;
+    HELP = await fetch('data/helpers.json').then(r => r.ok ? r.json() : {}).catch(() => ({}));
     C = c.sort(byElName); B = b; M = m; CH = h; byId = Object.fromEntries(C.map(x => [x.id, x]));
   }catch(e){ $('results').innerHTML = '<div class="card empty" style="grid-column:1/-1">資料載入失敗，請重新整理。</div>'; return }
   owned = new Set([...owned].filter(id => byId[id]));

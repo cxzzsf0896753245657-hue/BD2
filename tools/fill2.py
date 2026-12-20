@@ -93,8 +93,9 @@ def convert(cid):
             st = e['state']
             if st.get('stateKey') == 'ChainRetention': out.append(dict(base, k='chainKeep', dur=ref(st.get('duration')), v=ref(st.get('value'))))
             else: unknown[('state', st.get('stateKey'))] += 1
-        elif k in ('summon',):
-            notes.append('召喚物的傷害')
+        elif k == 'summon':
+            ids = [x['summonId'] for x in (e.get('summon') or {}).get('summons') or [] for _ in range(x.get('count', 1))]
+            out.append(dict(base, k='summon', ids=ids))
         else:
             unknown[(k, mode)] += 1
     return out, notes
@@ -133,6 +134,38 @@ for c in C:
     c['ef'] = ef
     c['efNotes'] = notes
     c['cid'] = co['costumeId']
+
+# ---- 召喚物：戰鬥模型＋各等級數值（等級跟召喚者的強化等級）----
+import os
+SUM = {x['summonId']: x for x in (json.load(open(f'{RAW}/summons.json', encoding='utf-8')) if os.path.exists(f'{RAW}/summons.json') else [])}
+def lv_list(levels):
+    return [{k: (int(v) if float(v) == int(float(v)) else float(v)) for k, v in L.items() if num(v) is not None and (k.startswith('VALUE') or k.startswith('HIT'))} for L in levels]
+for c in C:
+    ids = [i for e in c.get('ef') or [] if e['k'] == 'summon' for i in e['ids']]
+    c.pop('summons', None)
+    if not ids: continue
+    out = []
+    for sid in dict.fromkeys(ids):
+        s = SUM.get(sid); ef, _ = convert(sid)
+        if not s or not ef: continue
+        L0 = (s.get('level') or [{}])[0]
+        out.append({'id': sid, 'n': s['name'], 'ef': ef, 'lvv': lv_list(s['level']), 'sp': int(num(L0.get('SP')) or 0) if L0.get('SP') else None,
+                    'cd': int(num(L0.get('CD')) or 0) if L0.get('CD') else None, 'stay': bool(L0.get('SP')), 'count': ids.count(sid)})
+    if out:
+        c['summons'] = out
+        c['efNotes'] = [n for n in c['efNotes'] if '召喚' not in n] + ['召喚物以召喚者的魔攻／攻擊計算']
+
+# ---- 公會盟友：蘭斯洛特 ----
+HP = f'{RAW}/helpers.json'
+helpers = {}
+for h in (json.load(open(HP, encoding='utf-8')) if os.path.exists(HP) else []):
+    sk = []
+    for s in h['skills']:
+        ef, _ = convert(s['skillId'])
+        sk.append({'id': s['skillId'], 'n': s['skillName'], 't': ''.join(s['skill']), 'ef': ef, 'lvv': lv_list(s['level']),
+                   'cd': [int(num(L.get('CD')) or 0) for L in s['level']]})
+    helpers[h['helperId']] = {'n': h['name'], 'atk': [int(num(x['atk'])) for x in h['status']], 'skills': sk}
+json.dump(helpers, open(f'{ROOT}/data/helpers.json', 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':'))
 
 # ---- 角色：星級、攻擊類型 ----
 for ch in V['yh']:

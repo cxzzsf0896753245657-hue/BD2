@@ -18,8 +18,8 @@ def get(url):
     with urllib.request.urlopen(req, timeout=60) as r: return r.read().decode('utf-8')
 
 # 要的模組（依檔名前綴），以及沿路需要打開找名稱的模組
-WANT = ['db-characters', 'db-weapons', 'core', 'frcFiendTemplateConfigs', 'useFrcLegacyStore']
-FOLLOW = re.compile(r'^(main|index|BattleEditor|be|loadCharacters|loadWeapons|GearPicker|PlayerEquipments|FiendSeasonCalculator|FrcIntro|Characters|CharacterDetail)-')
+WANT = ['db-characters', 'db-weapons', 'core', 'frcFiendTemplateConfigs', 'useFrcLegacyStore', 'db-summons', 'db-guildHelpers']
+FOLLOW = re.compile(r'^(main|index|BattleEditor|be|loadCharacters|loadWeapons|loadSummons|loadGuildHelpers|GearPicker|PlayerEquipments|FiendSeasonCalculator|FrcIntro|Characters|CharacterDetail)-')
 NAME = re.compile(r'["\'/]((?:[A-Za-z][A-Za-z0-9]*-)+[A-Za-z0-9_-]{8})\.js')
 
 html = get(BASE + '/')
@@ -89,4 +89,16 @@ save_json(os.path.join(RAW, 'frc.json'), F)
 S = {}
 for n, src in found['useFrcLegacyStore']: S[n] = parse(n, src)
 save_json(os.path.join(RAW, 'eng', 'store.json'), S)
+# 召喚物（各等級數值）與公會盟友（蘭斯洛特）
+SU = None
+for n, src in found['db-summons']:
+    vs = parse(n, src)
+    SU = SU or pick(vs, lambda v: isinstance(v, list) and v and 'summonId' in v[0] and isinstance(v[0].get('level'), list))
+save_json(os.path.join(RAW, 'summons.json'), SU or [])
+GH = None
+for n, src in found['db-guildHelpers']:
+    vs = parse(n, src)
+    GH = GH or pick(vs, lambda v: isinstance(v, list) and v and 'helperId' in v[0] and 'skills' in v[0])
+save_json(os.path.join(RAW, 'helpers.json'), GH or [])
+print('召喚物', len(SU or []), '公會盟友', len(GH or []))
 print('BD2DB：角色', len(V['yh']), '戰鬥模型', len(V['Lh']), '裝備', len(W))
