@@ -1,0 +1,374 @@
+{
+ "arena": {
+  "zh": "黃金競技場",
+  "en": "Golden Colosseum",
+  "summary_zh": "每週一季的非同步 PvP，戰鬥全自動，不吃裝備，只看服裝突破(+5)、潛能解放、覺醒與爆發。以「服裝」組隊，每件服裝有 Cost，總和不得超過本季上限；並依先攻/後攻各配一組祝福。技能無冷卻、SP 無限（但以 SP 計算的效果視為 0），第 5 回合起進入 Death Time，技能全部停用只剩普攻。",
+  "scoring": "勝場加、敗場扣 Rating Points（起始 1000；防守敗不扣分）；季末依全服百分位分 29 個段位（Bronze 90-100% ~ Champion 前 0.1%）。每季 100 次挑戰，可用鑽補 3 次各 100 次。",
+  "teamRules": {
+   "unit": "costume（同角色不同服裝可同時上場）",
+   "teams": 1,
+   "sameTeamForOffenseDefense": true,
+   "gearApplies": false,
+   "gridSize": "3x3 ~ 5x5（輪替規則）",
+   "members": "3 ~ 11（輪替規則）",
+   "costLimit": "輪替；Compendium 範例 160。每件服裝 Cost 依上季使用率每季調整",
+   "undeployableTiles": "0 ~ 10（輪替）",
+   "bannedCostumes": "0 ~ 5（輪替）",
+   "blessingPointsFirst": "5 ~ 13（輪替）",
+   "blessingPointsSecond": "7 ~ 15（輪替）",
+   "bannedBlessings": "0 ~ 5（輪替）",
+   "blessingCategories": [
+    "Offense",
+    "Defense",
+    "Utility"
+   ],
+   "blessingOrderMatters": true,
+   "fixedRules": {
+    "initiative": "random",
+    "actionFlow": "雙方依排列順序一人一動（我1→敵1→我2→敵2…）",
+    "cooldown": "disabled",
+    "sp": "∞（技能不耗 SP；可用 SP 視為 0）",
+    "chainReset": false,
+    "deathTimeTurn": 5,
+    "deathTimeEffect": "技能完全停用，只剩普攻＋逐回合加強的 Death Time 增減益"
+   },
+   "ruleRotation": "每 2 季換一套規則；17 項規則中 8 項輪替，其餘固定",
+   "season": "1 週；結算期為週三 15:00 UTC 起（不能出手）"
+  },
+  "stages": [],
+  "calcSuggestion": "沒有固定敵人，不能沿用『首回合打首領』模型。建議：(1) 讓使用者輸入本季規則（格子大小、人數上限、Cost 上限、禁用服裝）；(2) 需要每件服裝的 GC Cost 表（每季變，目前沒有公開資料源，需手填）；(3) 因技能無冷卻、SP 無限、一人一動，戰力≈每次行動的技能傷害(不含裝備的 ATK/MATK×倍率×暴擊期望)×行動次數，加上生存（HP/DEF/RES、閃避、護盾），在第 5 回合前（Death Time 技能停用）擊倒對手；(4) 先攻順序由排位決定，可把高爆發/控場放前排序；(5) 以 Cost 為背包限制做最佳化：maximize 總爆發+生存分數 subject to ΣCost ≤ 上限、人數 ≤ 上限。祝福另以固定加成（如屬性祝福、攻擊祝福 %）讓使用者手選。結果只能當參考，因為勝負依對手隊伍而定。",
+  "gaps": [
+   "目前（2026-12）這一季的實際規則數值未取得",
+   "服裝 Cost 表未取得（每季變動）",
+   "祝福點數成本未取得（Souseha 頁只列名稱與效果）",
+   "巴哈文章無法直接讀取，只能從搜尋標題確認中文名"
+  ],
+  "sources": [
+   "https://botan14xd.github.io/BD2-Overview/content-packs/gc/",
+   "https://browndust2-db.souseha.com/en/blessings",
+   "https://news.17173.com/content/04232026/005438698.shtml",
+   "https://forum.gamer.com.tw/C.php?bsn=76207&snA=8027 (標題「黃金競技場：體驗賽季1」，僅看到搜尋標題)"
+  ]
+ },
+ "castle": {
+  "zh": "惡魔城",
+  "en": "Evil Castle",
+  "summary_zh": "PvE 內容包（通關故事包 4「Cat Daddy」普通解鎖），共五座塔：傲慢之塔（6 層，每層 4 場一般戰＋1 場首領戰，依屬性人數與回合數計分）、慾望之塔（250 層，每 10 層換一次敵人屬性）、憤怒之塔（100 層，敵人免疫物理）、嫉妒之塔（100 層，敵人免疫魔法）、救贖之塔（4 週一季的 Roguelike）。對隊伍計算器最實用的是傲慢之塔的計分與憤怒/嫉妒之塔的物理/魔法限制。",
+  "scoring": "傲慢之塔：每場依『至少 N 名指定屬性角色』＋『1/3/5 回合內獲勝』加分（一般戰滿分 15,000、首領 40,000、每層 100,000），另有評價條件：單一角色單回合造成 1,000,000 傷害、1 回合結束、全隊滿血。慾望/憤怒/嫉妒之塔：打贏即過層，每層 2 個選擇性挑戰。救贖之塔：季排行（分數）。",
+  "teamRules": {
+   "teamSize": 5,
+   "pride": {
+    "floors": 6,
+    "battlesPerFloor": "4 normal + 1 boss",
+    "turnBonusTiers": "≤1T +1500[首領 +3000]、≤3T +1000[+2000]、≤5T +500[+1000]；第 6 層沒有 1 回合級距",
+    "propertyRequirement": "見各層 stages；達成 +2000[+4000]，第 6 層光、暗各 2 人各 +1750[+3500]"
+   },
+   "desire": {
+    "floors": 250,
+    "propertyChangesEvery": 10,
+    "note": "151 層起必須用屬性加成（Diana＋對應屬性輸出）"
+   },
+   "wrath": {
+    "floors": 100,
+    "enemyProperty": null,
+    "immuneTo": "Physical（物理傷害與擊退傷害歸零，物理減益與擊退位移仍有效）",
+    "use": "MATK"
+   },
+   "jealousy": {
+    "floors": 100,
+    "enemyProperty": null,
+    "immuneTo": "Magical（魔法傷害與擊退傷害歸零）",
+    "use": "ATK"
+   },
+   "salvation": {
+    "seasonWeeks": 4,
+    "dailyKeys": 10,
+    "draft": "每格從 4 件服裝選 1，第 5 格任選（Wildcard）",
+    "swapCostSP": 2,
+    "rngFixed": true
+   }
+  },
+  "stages": [
+   {
+    "name": "Tower of Pride F1",
+    "zh": "傲慢之塔 1 樓",
+    "element": null,
+    "atkType": null,
+    "season": "permanent",
+    "dates": null,
+    "hp": null,
+    "def": null,
+    "requiredTeamElement": "Fire",
+    "requiredCount": 4,
+    "notes": "條件：至少 4 名火屬性角色。敵人屬性未明（猜測：若遵守屬性相剋，可能是風，未證實）。dotgg 攻略：首領需左右縱向範圍攻擊。"
+   },
+   {
+    "name": "Tower of Pride F2",
+    "zh": "傲慢之塔 2 樓",
+    "element": null,
+    "atkType": "MATK",
+    "season": "permanent",
+    "dates": null,
+    "hp": null,
+    "def": "75%（dotgg：敵人 75% DEF）",
+    "requiredTeamElement": "Light",
+    "requiredCount": 4,
+    "notes": "條件：至少 4 名光屬性。高 DEF，dotgg 建議魔法輸出（atkType 欄位指『建議我方攻擊型』，非敵人攻擊型）。Compendium 註：敵人完全沒有光屬性。"
+   },
+   {
+    "name": "Tower of Pride F3",
+    "zh": "傲慢之塔 3 樓",
+    "element": null,
+    "atkType": null,
+    "season": "permanent",
+    "dates": null,
+    "hp": null,
+    "def": null,
+    "requiredTeamElement": "Water",
+    "requiredCount": 4,
+    "notes": "條件：至少 4 名水屬性。17173 稱此層最難（暴擊率）。"
+   },
+   {
+    "name": "Tower of Pride F4",
+    "zh": "傲慢之塔 4 樓",
+    "element": null,
+    "atkType": null,
+    "season": "permanent",
+    "dates": null,
+    "hp": null,
+    "def": null,
+    "requiredTeamElement": "Light",
+    "requiredCount": 4,
+    "notes": "條件：至少 4 名光屬性。"
+   },
+   {
+    "name": "Tower of Pride F5",
+    "zh": "傲慢之塔 5 樓",
+    "element": null,
+    "atkType": null,
+    "season": "permanent",
+    "dates": null,
+    "hp": null,
+    "def": null,
+    "requiredTeamElement": "Wind",
+    "requiredCount": 3,
+    "notes": "條件：至少 3 名風屬性。首領需縱向範圍攻擊；17173 稱最簡單。"
+   },
+   {
+    "name": "Tower of Pride F6",
+    "zh": "傲慢之塔 6 樓",
+    "element": null,
+    "atkType": null,
+    "season": "permanent",
+    "dates": null,
+    "hp": null,
+    "def": null,
+    "requiredTeamElement": "Light+Dark",
+    "requiredCount": "2+2",
+    "notes": "條件：光 2 名＋暗 2 名（各 +1750/+3500）；無 1 回合加分級距。"
+   },
+   {
+    "name": "Tower of Desire",
+    "zh": "慾望之塔（中文名為推測）",
+    "element": null,
+    "atkType": null,
+    "season": "permanent",
+    "dates": null,
+    "hp": null,
+    "def": null,
+    "notes": "250 層，敵人屬性每 10 層換一次；各 10 層區段的屬性表未取得。"
+   },
+   {
+    "name": "Tower of Wrath",
+    "zh": "憤怒之塔（中文名為推測）",
+    "element": null,
+    "atkType": "MATK",
+    "season": "permanent",
+    "dates": null,
+    "hp": null,
+    "def": null,
+    "notes": "敵人無屬性、免疫物理 → 只算魔法輸出。11 層起每 10 層有環境效果：11-20 全體暴傷+100%；21-30 怪物有 50% 最大 HP 的能量護盾；31-40 每次攻擊多 1 鏈、我方受傷+50%；41-50 我方強化技能效率-70%；51-60 我方受傷+200%、暴傷-200%；61-70 我方 DEF-25%、暴傷-200%；71-80 怪物每擊多 1 鏈、我方暴傷-200%；81-90 怪物受護盾傷害-50%、我方暴傷-200%；91-100 全體暴擊率-200%。"
+   },
+   {
+    "name": "Tower of Jealousy",
+    "zh": "嫉妒之塔（中文名為推測）",
+    "element": null,
+    "atkType": "ATK",
+    "season": "permanent",
+    "dates": null,
+    "hp": null,
+    "def": null,
+    "notes": "敵人無屬性、免疫魔法 → 只算物理輸出。環境：11-20 全體暴擊率+50%；21-30 怪物受護盾傷害-50%；31-40 怪物每回合回 20% HP；41-50 我方強化效率-70%；51-60 怪物傷害+100%、我方暴傷-200%；61-70 怪物每擊多 1 鏈、我方暴傷-200%；71-80 怪物暴擊率+100%、我方暴傷-200%；81-90 我方 DEF-25%、暴傷-200%；91-100 全體暴擊率-200%。"
+   },
+   {
+    "name": "Tower of Salvation",
+    "zh": "救贖之塔（中文名為推測）",
+    "element": null,
+    "atkType": null,
+    "season": "4-week seasons",
+    "dates": null,
+    "hp": null,
+    "def": null,
+    "notes": "Roguelike，難度 1-10：敵人 HP 100%→5000%、ATK/MATK 100%→800%、開局 SP 20→10、每回合 SP +5→0；目標 10F/20F/30F，難度 10 通關 30F 後有 31F 水晶戰（5 回合打 3x3 水晶，只影響排行）。隊伍為選秀制，不適合用持有服裝直接算。"
+   }
+  ],
+  "calcSuggestion": "傲慢之塔：對每層篩選『符合屬性人數條件』的 5 人隊，分數 = 屬性加分(是否達 N 人) + 回合加分(估首回合能否清場：首回合總傷害 vs 敵人 HP，HP 未知可只比較高低) + 是否有單一角色首回合傷害 ≥ 1,000,000。可沿用現有首回合期望傷害模型，加上『最大單人傷害』欄位。憤怒之塔只允許 MATK 角色、嫉妒之塔只允許 ATK 角色，並套用該 10 層區段的環境修正（如暴傷 -200% 時暴擊權重歸零）。慾望之塔讓使用者選該區段屬性，套用 Diana/屬性加成。救贖之塔不建議做。",
+  "gaps": [
+   "傲慢之塔各層敵人屬性、HP、DEF（只有 F2 75% DEF）未取得",
+   "慾望之塔每 10 層區段的屬性表未取得",
+   "傲慢之塔以外四座塔的官方繁中名稱未確認",
+   "憤怒/嫉妒之塔各層敵人 HP 未取得"
+  ],
+  "sources": [
+   "https://botan14xd.github.io/BD2-Overview/content-packs/evil-castle/",
+   "https://dotgg.gg/brown-dust-2/evil-castle-tower-of-pride-rank-1-perfect-score-guide/",
+   "https://news.17173.com/content/08172025/181801477.shtml"
+  ]
+ },
+ "guild": {
+  "zh": "公會聯合戰",
+  "en": "Guild Raid",
+  "summary_zh": "公會首領戰，每 4 週舉行一次、為期 1 週。用 1 隊 7 人在 5x5 格子上打佔多格的首領，首領有 15 級，可任選等級無限重打，只記錄最佳通關。可向公會成員借最多 2 名角色（每天 3 次，勝利才扣），並有不佔隊伍格的盟友蘭斯洛特（造成足夠傷害後可用 6 回合，可破防/重置冷卻/回 25 SP）。",
+  "scoring": "個人分 = 通關分（每級 500，Lv15 = 7,500）+ 回合獎勵 80 − 3×(回合−1) + 支援獎勵（不借 4、借 1 名 3、借 2 名 0）。公會分 = 成員個人分總和；Lv15 通關時最後一回合溢出傷害記為 Overkill（公會前 10 名加總）作為同分時的排名依據。",
+  "teamRules": {
+   "teamSize": 7,
+   "grid": "5x5",
+   "teams": 1,
+   "borrow": "每場最多借 2 名公會成員角色，每日 3 次（只在勝利時消耗）",
+   "levels": 15,
+   "attempts": "無限、無懲罰",
+   "lancelot": {
+    "slot": false,
+    "activeTurns": 6,
+    "skills": [
+     "Redeeming Strike：Break＋易傷（限 1 次）",
+     "Arondight Rush：9 段範圍攻擊疊鏈",
+     "Radiant Combat Mastery：主要上流血",
+     "Blessing of the Lake：重置冷卻＋回 25 SP（限 1 次）"
+    ]
+   },
+   "bossMechanics": "首領有 Basic（依序）、Conditional（條件觸發插隊）、Overdrive（通常 HP 50% 以下）技能；弱點部位 WEAK 有傷害倍率；首領格不能擊退/沉默；我方不能閃避首領攻擊；Break 讓首領跳過一回合（技能延後不取消）。舊版 Farlas 第 20 回合全滅技。",
+   "season": "1 週，最後一天 15:00 UTC 起結算不能出手；每 4 週一次",
+   "practice": "練習戰不消耗借用次數，爆發技能等級自動最高"
+  },
+  "stages": [
+   {
+    "name": "Flame Lord Arc Farlas",
+    "zh": null,
+    "element": "Fire",
+    "atkType": null,
+    "season": "first guild boss (trial)",
+    "dates": null,
+    "hp": null,
+    "def": null,
+    "notes": "dotgg 攻略稱為第一隻公會首領。element 由名稱 'Flame Lord' 推測（猜測）。第 20 回合全隊全滅技，蘭斯洛特 Break 可擋。"
+   },
+   {
+    "name": "The Boss (Dark)",
+    "zh": null,
+    "element": "Dark",
+    "atkType": null,
+    "season": "trial (推測)",
+    "dates": "Dec 5 ~ Dec 11（年份未標示）",
+    "hp": null,
+    "def": null,
+    "notes": "dotgg 開放公告：Day1-3 Invasion Defense、Day4-7 Boss Defense（舊制）。首領名未寫。"
+   },
+   {
+    "name": "Doomsday Machina",
+    "zh": "末日機甲（簡中「末日机甲」，繁中名未確認）",
+    "element": "Wind",
+    "atkType": null,
+    "season": "Guild Raid Official Season",
+    "dates": "Invasion Dec 15-18、Boss Dec 19 ~ Dec 22 14:59 UTC（年份未標示，可能 2024 或 2025）",
+    "hp": null,
+    "def": null,
+    "notes": "dotgg 公會戰公告。"
+   },
+   {
+    "name": "Lord of Darkness Arc Farlas",
+    "zh": null,
+    "element": "Dark",
+    "atkType": null,
+    "season": null,
+    "dates": "May 22 ~ May 28（年份未標示）",
+    "hp": null,
+    "def": null,
+    "notes": "dotgg 開放公告：May 22-24 Invasion Defense、May 25-28 Boss Defense。"
+   },
+   {
+    "name": "Torshinka",
+    "zh": null,
+    "element": "Water",
+    "atkType": null,
+    "season": null,
+    "dates": "約 2026-02（開發者筆記 #44 介紹）",
+    "hp": null,
+    "def": null,
+    "notes": "vortexgaming 摘要寫『water attribute』並建議準備水屬性角色——是首領屬性還是建議我方屬性不明確（不確定）。同文另提 3/1 會再加一隻未命名新首領。"
+   },
+   {
+    "name": "Ruler of Darkness (Doomsday Machina, Dark)",
+    "zh": "暗之統治者／末日機甲（暗）（簡中）",
+    "element": "Dark",
+    "atkType": "ATK",
+    "season": null,
+    "dates": "攻略文 2026-04",
+    "hp": null,
+    "def": null,
+    "notes": "17173 Lv10 19 回合攻略：第 11 回合要走位躲條件技、第 15 回合後首領狂暴；建議全隊物理抗性約 80-90 → atkType 由此推測為物理（推測）。主 C：奧利維爾。"
+   },
+   {
+    "name": "Morgenia (莫爾格尼亞)",
+    "zh": "莫爾格尼亞",
+    "element": "Water",
+    "atkType": null,
+    "season": "Season 11",
+    "dates": "約 2026-07（Souseha 陣容 2026-07-02）",
+    "hp": null,
+    "def": null,
+    "notes": "Souseha 陣容標題「賽季11-莫爾格尼亞(水)」；英文名為音譯推測。"
+   },
+   {
+    "name": "Lord of Light Arc Farlas",
+    "zh": null,
+    "element": "Light",
+    "atkType": null,
+    "season": "約 Season 12（推測）",
+    "dates": "約 2026-08（Souseha 陣容 2026-08-28）",
+    "hp": null,
+    "def": null,
+    "notes": "element 由名稱推測。"
+   },
+   {
+    "name": "Lord of Water Arc Farlas",
+    "zh": "水之統治者亞克·帕爾拉斯",
+    "element": "Water",
+    "atkType": "Physical",
+    "season": "官方賽季",
+    "dates": "2026-12-16 ~ 2026-12-23 14:59 UTC",
+    "hp": null,
+    "def": null,
+    "elementResistance": 50,
+    "notes": "官方公告：12/16 維護後～12/23 14:59（UTC）。繁中名稱、物理攻擊、屬性抗性 50%、不受擊退與沉默，取自 BD2DB 的公會首領資料。"
+   }
+  ],
+  "calcSuggestion": "和魔物討伐不同：7 人、5x5、要撐很多回合，且分數主要看通關等級與回合數。建議做成『多回合輸出』模型：給定首領屬性、物理/魔法、弱點倍率（使用者輸入），估算 7 人隊每回合平均傷害（考慮 SP：開局 SP 與每回合回復、技能冷卻，若無資料可用固定每回合可施放 N 個技能），再加上蘭斯洛特 Break/易傷/回 SP 的一次性加成，算出擊殺所需回合數 = 首領 HP(等級) ÷ 每回合傷害，推估分數 = 500×等級 + 80 − 3×(回合−1) + 支援分。首領 HP 未知時，可只比較『每回合傷害』排名；並提供借用 2 人的選項（不扣自己持有）。生存面：首領攻擊不能閃避，可加權物理/魔法抗性（如 17173 建議物抗 80-90）。",
+  "gaps": [
+   "完整賽季列表（第 1~最新季）未取得：Miraheze wiki、官方新聞頁、巴哈文章、多數 dotgg 公告都無法讀取",
+   "各首領 HP/ATK 隨等級的數值、弱點倍率、佔格未取得（Compendium 試算表 Guild Raid 分頁標示 WIP，且只讀得到目錄）",
+   "多數首領日期缺年份；繁中首領名大多未確認",
+   "目前（2026-12）這一季的首領未確認"
+  ],
+  "sources": [
+   "https://botan14xd.github.io/BD2-Overview/content/raid/",
+   "https://dotgg.gg/brown-dust-2/guild-raid-quick-start-guide/",
+   "https://dotgg.gg/brown-dust-2/%f0%9f%92%a5guild-raid-open-notice%f0%9f%92%a5-5/",
+   "https://dotgg.gg/brown-dust-2/%f0%9f%92%a5guild-raid-open-notice%f0%9f%92%a5-2/",
+   "https://dotgg.gg/brown-dust-2/%e2%9a%94notice-for-guild-raid-3/",
+   "https://news.17173.com/content/04102026/131042249.shtml",
+   "https://vortexgaming.io/en/postdetail/666844",
+   "https://browndust2-db.souseha.com/en/formation/list"
+  ]
+ }
+}

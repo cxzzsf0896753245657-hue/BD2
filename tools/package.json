@@ -1,0 +1,8 @@
+{
+  "name": "bd2-calculator-tools",
+  "private": true,
+  "description": "資料更新用：只解析 BD2DB 的 JS 模組語法樹（不執行）",
+  "dependencies": {
+    "acorn": "^8.19.2"
+  }
+}

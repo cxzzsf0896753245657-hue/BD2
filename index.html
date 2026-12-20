@@ -1,0 +1,420 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>棕色塵埃2 隊伍計算器</title>
+<meta name="claude:search" content="棕色塵埃2（Brown Dust 2）的最佳隊伍計算工具。選擇魔物討伐、活動、惡魔城、公會聯合戰、黃金競技場或自訂敵人，設定擁有的服裝、強化、爆發、釋放潛力、角色等級與裝備，逐回合模擬冷卻、SP、持續傷害與首領技能，列出前五名隊伍與計算依據。左側窄導覽列的工具版面，另有服裝資料表與計算說明。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;800&display=swap" rel="stylesheet">
+<style>
+/* 設計系統：與「FF14 潛水艇計時器」「無人島工坊求解器」同一套 —— 中性底色＋單一主題色、窄側欄、卡片、分段控制 */
+:root{
+  --font:"Noto Sans TC","PingFang TC","Microsoft JhengHei",system-ui,sans-serif;
+  --r-sm:6px;--r:10px;--r-lg:14px;--ease:cubic-bezier(.22,1,.36,1);--dur:160ms;
+  --side:88px;--tab:62px;--top:56px;
+  color-scheme:light;
+  --bg:#f4f5f7;--surface:#fff;--s2:#f3f4f6;--s3:#e9ebee;--border:#e1e4e8;--border2:#cdd2d8;
+  --text:#1a1d21;--t2:#4c5562;--t3:#646d79;
+  --shadow:0 1px 3px rgba(16,24,40,.06),0 6px 16px -6px rgba(16,24,40,.08);
+  --warn-bg:#fff6e5;--warn:#8a5300;
+  --accent:#0f8577;--accent-h:#0b7065;--accent-t:#0b7065;--soft:#e3f4f1;--soft-t:#0a5f56;--on:#fff;
+  --fire:#c2410c;--water:#1d6fd1;--wind:#15803d;--light:#a16207;--dark:#7e3fb8;
+}
+:root[data-look=dark]{color-scheme:dark;
+  --bg:#111214;--surface:#1a1b1e;--s2:#212327;--s3:#2a2d32;--border:#2c2f34;--border2:#3a3e45;
+  --text:#e7e8ea;--t2:#b4b9c1;--t3:#8d939c;--shadow:0 1px 0 rgba(255,255,255,.02);
+  --warn-bg:#2e2412;--warn:#f2c674;
+  --accent:#3cbfae;--accent-h:#5ad0c0;--accent-t:#5ad0c0;--soft:rgba(60,191,174,.14);--soft-t:#7fdccf;--on:#06201c;
+  --fire:#f08a5d;--water:#6aa8ff;--wind:#5cc98a;--light:#e8c56a;--dark:#b98ae8;
+}
+*{box-sizing:border-box;min-width:0}
+html{font-family:var(--font);-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--text);font-size:16px;line-height:1.55;-webkit-font-smoothing:antialiased;overflow-x:clip}
+h1,h2,h3{margin:0;line-height:1.25;font-weight:700}
+a{color:var(--accent-t);text-underline-offset:2px}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:4px}
+.muted{color:var(--t3)}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*{transition-duration:0ms!important;animation-duration:0ms!important}}
+*{scrollbar-width:thin;scrollbar-color:var(--border2) transparent}
+
+/* 側欄 */
+.side{position:fixed;inset:0 auto 0 0;width:var(--side);display:flex;flex-direction:column;gap:6px;padding:14px 8px;background:var(--surface);border-right:1px solid var(--border);z-index:40}
+.brand{display:flex;flex-direction:column;align-items:center;gap:6px;padding:2px 0 12px;color:var(--text);text-decoration:none}
+.mark{display:grid;place-items:center;width:40px;height:40px;border-radius:12px;background:var(--accent);color:var(--on);flex:none}
+.brand b{font-size:12px;font-weight:800;line-height:1.2}.brand small{font-size:11px;color:var(--t2);line-height:1.2}
+.nav{display:flex;flex-direction:column;gap:4px}
+.link{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;min-height:58px;padding:8px 2px;border-radius:12px;color:var(--t2);text-decoration:none;font-size:13px;font-weight:500;line-height:1.2;text-align:center;transition:background var(--dur) var(--ease),color var(--dur) var(--ease);border:0;background:transparent;font-family:inherit;cursor:pointer;width:100%}
+.link:hover{background:var(--s2);color:var(--text)}
+.link[aria-current]{background:var(--soft);color:var(--soft-t);font-weight:700}
+.link svg{width:24px;height:24px}
+.link small{font-size:11px}
+.side-b{margin-top:auto;display:flex;flex-direction:column;gap:6px}
+.ver{text-align:center;font:600 11px/1.2 var(--font);color:var(--t3)}
+
+.main{margin-left:var(--side);min-height:100vh;display:flex;flex-direction:column}
+.body{flex:1;width:100%;max-width:1600px;padding:28px clamp(16px,2vw,32px) 24px}
+.top,.tabs{display:none}
+.top{position:sticky;top:0;z-index:40;height:var(--top);align-items:center;justify-content:space-between;padding:0 12px 0 16px;background:color-mix(in srgb,var(--surface) 92%,transparent);backdrop-filter:blur(10px);border-bottom:1px solid var(--border)}
+.top .brand{flex-direction:row;padding:0;gap:8px}.top .mark{width:30px;height:30px;border-radius:9px}.top strong{font-size:18px}
+.tabs{position:fixed;inset:auto 0 0 0;z-index:40;height:calc(var(--tab) + env(safe-area-inset-bottom));padding-bottom:env(safe-area-inset-bottom);background:color-mix(in srgb,var(--surface) 94%,transparent);backdrop-filter:blur(10px);border-top:1px solid var(--border)}
+.tabs a{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;color:var(--t3);text-decoration:none;font-size:11px;font-weight:500}
+.tabs a[aria-current]{color:var(--accent-t);font-weight:700}.tabs svg{width:22px;height:22px}
+@media (max-width:767px){.side{display:none}.top,.tabs{display:flex}.main{margin-left:0;padding-bottom:calc(var(--tab) + env(safe-area-inset-bottom))}.body{padding:16px 14px 20px}.page-h h1{display:none}}
+
+/* 頁首 */
+.page-h{display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 14px;margin-bottom:16px;min-height:44px}
+.page-h h1{font-size:30px;letter-spacing:.01em}
+.page-h p{margin:0;color:var(--t2)}
+.view{display:none}.view.on{display:block}
+
+/* 元件 */
+.card{background:var(--surface);border:1px solid var(--border);border-radius:var(--r-lg);box-shadow:var(--shadow);padding:20px}
+.card-t{display:flex;align-items:center;flex-wrap:wrap;gap:8px;border-bottom:1px solid var(--border);padding-bottom:10px;margin-bottom:14px;font-weight:700}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:40px;padding:0 16px;border-radius:var(--r);border:1px solid var(--border2);background:var(--surface);color:var(--text);font:500 15px/1 var(--font);cursor:pointer;white-space:nowrap;transition:background var(--dur) var(--ease),border-color var(--dur) var(--ease)}
+.btn:hover{background:var(--s2)}.btn:active{transform:translateY(1px)}
+.btn.pri{background:var(--accent);border-color:var(--accent);color:var(--on)}.btn.pri:hover{background:var(--accent-h)}
+.btn.lg{min-height:46px;font-size:16px;width:100%}
+.btn.sm{min-height:36px;padding:0 12px;font-size:14px}
+.seg{display:flex;flex-wrap:wrap;padding:3px;gap:2px;border-radius:var(--r);background:var(--s2);border:1px solid var(--border)}
+.seg button{flex:1 1 auto;min-height:36px;padding:0 10px;border:0;border-radius:7px;background:transparent;color:var(--t2);font:500 14px/1 var(--font);cursor:pointer;white-space:nowrap}
+.seg button:hover{color:var(--text)}
+.seg button.on{background:var(--surface);color:var(--text);font-weight:700;box-shadow:0 1px 2px rgba(16,24,40,.06),0 0 0 1px var(--border)}
+input[type=text],input[type=number],input[type=search],select{font:400 16px/1.3 var(--font);color:var(--text);background:var(--surface);border:1px solid var(--border2);border-radius:var(--r-sm);min-height:40px;padding:6px 10px;width:100%;transition:border-color var(--dur),box-shadow var(--dur)}
+input:focus,select:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 3px var(--soft)}
+select{appearance:none;padding-right:30px;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23889' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 8px center;cursor:pointer}
+input[type=checkbox]{accent-color:var(--accent);width:18px;height:18px;cursor:pointer;flex:none}
+label.f{display:grid;gap:4px;font-size:14px;color:var(--t2);font-weight:500}
+.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 12px}
+.sw{display:flex;align-items:center;gap:10px;min-height:40px;font-size:15px;cursor:pointer}
+.badge{display:inline-flex;align-items:center;gap:4px;height:24px;padding:0 8px;border-radius:99px;font-size:13px;font-weight:600;background:var(--s2);color:var(--t2);border:1px solid var(--border);white-space:nowrap}
+.badge.acc{background:var(--soft);color:var(--soft-t);border-color:transparent}
+.badge.warn{background:var(--warn-bg);color:var(--warn);border-color:transparent}
+.el{display:inline-flex;align-items:center;justify-content:center;min-width:22px;height:20px;padding:0 5px;border-radius:6px;font-size:12px;font-weight:700;color:#fff;flex:none;line-height:1}
+.el.Fire{background:var(--fire)}.el.Water{background:var(--water)}.el.Wind{background:var(--wind)}.el.Light{background:var(--light)}.el.Dark{background:var(--dark)}.el.None{background:var(--t3)}
+:root[data-look=dark] .el{color:#111}
+.note{font-size:13px;color:var(--t3);margin:8px 0 0}
+.info{background:var(--s2);border:1px solid var(--border);border-radius:var(--r);padding:12px 14px;font-size:14px;color:var(--t2)}
+.info p{margin:6px 0 0}
+details.adv{margin-top:6px}
+details.adv summary{cursor:pointer;font-weight:600;font-size:14px;color:var(--t2);padding:6px 0}
+.source{margin:16px 0 0;padding-top:10px;border-top:1px dashed var(--border);font-size:12px;line-height:1.7;color:var(--t3)}
+.source::before{content:"資料來源";display:inline-block;margin-right:6px;padding:0 6px;border-radius:4px;background:var(--s2);border:1px solid var(--border);font-size:11px;font-weight:700}
+.source a{color:inherit}
+.empty{display:grid;place-items:center;text-align:center;gap:8px;padding:48px 20px;color:var(--t2)}
+
+/* 頭像 */
+.av{width:44px;height:44px;border-radius:50%;background:var(--s3);flex:none;object-fit:cover;box-shadow:0 0 0 1px var(--border)}
+
+/* 算隊伍 */
+.calc{display:grid;grid-template-columns:400px minmax(0,1fr);gap:20px;align-items:start}
+.panel{position:sticky;top:20px;display:grid;gap:14px}
+@media (max-width:1100px){.calc{grid-template-columns:minmax(0,1fr)}.panel{position:static}}
+.stage{display:flex;gap:12px;align-items:center}
+.big{display:grid;place-items:center;width:50px;height:50px;border-radius:12px;font-weight:800;font-size:22px;color:#fff;flex:none}
+.big.Fire{background:var(--fire)}.big.Water{background:var(--water)}.big.Wind{background:var(--wind)}.big.Light{background:var(--light)}.big.Dark{background:var(--dark)}.big.None{background:var(--t3)}
+:root[data-look=dark] .big{color:#111}
+.stage h3{font-size:16px;color:var(--text)}.stage small{display:block;color:var(--t3);font-size:13px}
+.res-h{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin-bottom:12px;color:var(--t2);font-size:14px;min-height:24px}
+.teams{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,430px),1fr));gap:14px}
+.team{padding:16px 18px}
+.team-h{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+.rank{font-weight:800;font-size:15px;color:var(--t3)}
+.team.first .rank{color:var(--accent-t)}
+.team.first{border-color:color-mix(in srgb,var(--accent) 45%,var(--border))}
+.score{font-size:26px;font-weight:800;font-variant-numeric:tabular-nums}
+.team-h .muted{font-size:13px}
+.faces{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0 8px}
+.faces .av{width:50px;height:50px}
+.mem{display:grid;grid-template-columns:18px 34px minmax(0,1fr) minmax(0,1fr);gap:8px;align-items:center;padding:7px 0;border-top:1px solid var(--border)}
+.mem .av{width:34px;height:34px}
+.mem .n{font-size:12px;color:var(--t3);text-align:center;font-weight:700}
+.mem .who b{display:block;font-size:14px;line-height:1.3}
+.mem .who small{display:flex;align-items:center;gap:4px;flex-wrap:wrap;color:var(--t3);font-size:12px;line-height:1.4}
+.meter{display:grid;gap:3px;font-size:12px;color:var(--t2);font-variant-numeric:tabular-nums}
+.bar{height:6px;border-radius:99px;background:var(--s3);overflow:hidden}.bar i{display:block;height:100%;background:var(--accent);border-radius:99px}
+.team details{margin-top:8px;border-top:1px solid var(--border);padding-top:8px}
+.team summary{cursor:pointer;font-size:13px;font-weight:600;color:var(--t2)}
+.why{margin:8px 0 0;padding-left:18px;font-size:13px;color:var(--t2);display:grid;gap:4px}
+.warn-t{color:var(--warn)}
+
+/* 我的服裝 */
+.toolbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:8px;border:1px solid var(--border);border-radius:14px;background:var(--surface);margin-bottom:16px}
+.toolbar input[type=search]{flex:1 1 220px;width:auto}
+.toolbar .seg{flex:0 1 auto}
+details.backup{display:block;padding:10px 14px}
+details.backup summary{cursor:pointer;font-weight:600;font-size:14px;color:var(--t2)}
+.chars{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:12px;align-items:start}
+.ch{background:var(--surface);border:1px solid var(--border);border-radius:var(--r-lg);padding:12px;content-visibility:auto;contain-intrinsic-size:auto 170px}
+.ch-h{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:8px;font-weight:700}
+.ch-h small{font-weight:500;color:var(--t3);font-size:12px}
+.cos{display:grid;grid-template-columns:repeat(auto-fill,minmax(138px,1fr));gap:6px}
+.co{display:grid;align-content:start;gap:6px;padding:8px 6px 8px;border-radius:12px;border:1px solid var(--border);background:var(--s2);text-align:center;font-size:12px;line-height:1.3;color:var(--t2);transition:border-color var(--dur),background var(--dur)}
+.ownl{position:relative;display:grid;justify-items:center;gap:4px;cursor:pointer;padding-top:2px}
+.ownl input{position:absolute;opacity:0;inset:0;width:100%;height:100%;margin:0;cursor:pointer}
+.co .av{width:56px;height:56px;filter:grayscale(.9);opacity:.55;transition:filter var(--dur),opacity var(--dur)}
+.co:hover{border-color:var(--border2)}.co:hover .av{opacity:.8}
+.co:has(input.own:checked){border-color:var(--accent);background:var(--soft);color:var(--soft-t);font-weight:700}
+.co:has(input.own:checked) .av{filter:none;opacity:1;box-shadow:0 0 0 2px var(--accent)}
+.co:has(input.own:focus-visible){outline:2px solid var(--accent);outline-offset:2px}
+.co .tick{position:absolute;top:0;right:4px;width:18px;height:18px;border-radius:50%;background:var(--accent);color:var(--on);display:none;place-items:center}
+.co:has(input.own:checked) .tick{display:grid}
+.co small{font-weight:400;color:var(--t3);font-size:11px}
+.bd{display:grid;gap:5px;font-weight:400}
+.co:not(.own) .bd{opacity:.45}
+.bd select{width:100%;min-height:30px;padding:0 6px;border-radius:8px;border:1px solid var(--border2);background:var(--surface);color:var(--text);font:600 13px/1 var(--font)}
+.pts{display:flex;flex-wrap:wrap;gap:3px;justify-content:center}
+.pt{min-height:24px;padding:0 6px;border-radius:999px;border:1px solid var(--border2);background:var(--surface);color:var(--t3);font:500 11px/1 var(--font);cursor:pointer;white-space:nowrap;text-decoration:line-through}
+.pt.on{background:var(--accent);border-color:var(--accent);color:var(--on);text-decoration:none}
+.pt.nc.on{background:var(--s2);border-color:var(--border2);color:var(--t2)}
+.cps{display:flex;flex-wrap:wrap;gap:4px;margin-left:auto}
+.cps .pt{min-height:26px;font-size:12px}
+.chbar{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;margin:-2px 0 8px;font-size:13px;color:var(--t2)}
+.lvb{display:inline-flex;align-items:center;gap:6px}.lvb input[type=number]{width:70px;min-height:30px;padding:2px 6px;font-size:14px}
+.ch:has(details.gear[open]){grid-column:1/-1}
+details.gear{flex:1 1 100%}details.gear summary{cursor:pointer;font-weight:600;font-size:13px;color:var(--t2);padding:4px 0}
+.gedit{display:grid;gap:8px;padding:8px;border:1px solid var(--border);border-radius:var(--r);background:var(--s2)}
+.rec{display:grid;gap:6px;padding:8px;border:1px dashed var(--border);border-radius:var(--r);background:var(--s1,transparent)}.rec .tag{margin-left:6px;font-size:11px;padding:1px 6px;border-radius:999px;border:1px solid var(--border);color:var(--t2)}.rrow{display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end}.gf.ck{display:flex;align-items:center;gap:4px;flex:0 0 auto}.rtab{border-collapse:collapse;font-size:12px;width:100%}.rtab th,.rtab td{text-align:left;padding:3px 6px;border-top:1px solid var(--border);vertical-align:top}.rtab th{white-space:nowrap;color:var(--t2)}.rtab small{color:var(--t2)}.rec .grec{justify-self:start}
+.grow{display:flex;flex-wrap:wrap;gap:6px;align-items:end;padding-bottom:8px;border-bottom:1px dashed var(--border)}
+.grow>b{flex:0 0 100%;font-size:13px}
+.gf{display:grid;gap:2px;font-size:11px;color:var(--t3);flex:1 1 110px}
+.gf select,.gf input{min-height:32px;padding:2px 26px 2px 6px;font-size:13px}.gf input{padding-right:6px}
+.bd select.bu{width:100%;min-height:30px;padding:0 6px;border-radius:8px;border:1px solid var(--border2);background:var(--surface);color:var(--text);font:600 13px/1 var(--font)}
+details.tr{text-align:left}details.tr summary{cursor:pointer;font-size:12px;font-weight:600;color:var(--t2);text-align:center}
+.tn{display:flex;justify-content:space-between;align-items:center;gap:4px;font-size:11px;margin-top:3px}
+.tn select{width:64px;min-height:26px;padding:0 4px;font-size:12px}.tn small{color:var(--t3)}
+.boss{margin-top:10px;padding-top:10px;border-top:1px dashed var(--border)}.bst{display:grid;gap:0}.bst .sw{min-height:34px;font-size:14px;align-items:flex-start}
+.bst .sw input{margin-top:3px}
+
+/* 資料表 */
+.tw{overflow-x:auto;border:1px solid var(--border);border-radius:var(--r);background:var(--surface)}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{padding:8px 10px;border-bottom:1px solid var(--border);text-align:left;vertical-align:top}
+th{background:var(--s2);font-size:13px;color:var(--t2);white-space:nowrap}
+td .nm{display:flex;gap:8px;align-items:center;min-width:190px}
+td .nm small{display:block;color:var(--t3);font-size:12px}
+td.txt{min-width:260px;color:var(--t2)}
+td.gap{color:var(--warn);font-size:13px;min-width:110px}
+td.gap small{color:var(--t3)}
+
+/* 說明 */
+.doc{max-width:960px;display:grid;gap:16px}
+.doc h2{font-size:19px;margin-bottom:8px}
+.doc p,.doc li{color:var(--t2)}
+.modes{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,420px),1fr));gap:12px}
+.modes h3{font-size:16px;margin-bottom:6px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.modes p{margin:6px 0;font-size:14px}
+.modes ul{margin:6px 0;padding-left:18px;font-size:13px}
+
+.foot{padding:20px clamp(16px,2vw,32px) 28px;border-top:1px solid var(--border);color:var(--t3);font-size:13px;line-height:1.7}
+.foot p{margin:0}
+@media (max-width:600px){.grid2{grid-template-columns:minmax(0,1fr)}.mem{grid-template-columns:18px 34px minmax(0,1fr)}.mem .meter{grid-column:3/-1}.cos{grid-template-columns:repeat(auto-fill,minmax(120px,1fr))}
+  table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--border)}.stack td{display:flow-root;border:0;padding:3px 10px;padding-inline-start:7em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:6.5em;margin-inline-start:-6.5em;color:var(--t3);font-size:12px}.stack td:empty{display:none}td .nm,td.txt{min-width:0}}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-calc" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="2" width="16" height="20" rx="2"/><path d="M8 6h8M16 14v4M16 10h.01M12 10h.01M8 10h.01M12 14h.01M8 14h.01M12 18h.01M8 18h.01"/></symbol>
+  <symbol id="i-users" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></symbol>
+  <symbol id="i-table" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M3 15h18M9 3v18"/></symbol>
+  <symbol id="i-book" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2zM22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></symbol>
+  <symbol id="i-sword" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 17.5 3 6V3h3l11.5 11.5M13 19l6-6M16 16l4 4M19 21l2-2"/></symbol>
+  <symbol id="i-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></symbol>
+  <symbol id="i-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></symbol>
+  <symbol id="i-auto" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></symbol>
+</svg>
+
+<aside class="side" aria-label="主要導覽">
+  <a class="brand" href="#calc"><span class="mark"><svg width="20" height="20"><use href="#i-sword"/></svg></span><b>隊伍計算</b><small>棕色塵埃2</small></a>
+  <nav class="nav" id="nav">
+    <a class="link" href="#calc"><svg><use href="#i-calc"/></svg><span>算隊伍</span></a>
+    <a class="link" href="#roster"><svg><use href="#i-users"/></svg><span>我的服裝</span></a>
+    <a class="link" href="#data"><svg><use href="#i-table"/></svg><span>資料表</span></a>
+    <a class="link" href="#method"><svg><use href="#i-book"/></svg><span>說明</span></a>
+  </nav>
+  <div class="side-b">
+    <button class="link look" type="button" title="外觀（點一下切換）"><svg><use href="#i-auto"/></svg><span>外觀</span><small class="muted lookName">自動</small></button>
+    <span class="ver">v0.6</span>
+  </div>
+</aside>
+
+<header class="top">
+  <a class="brand" href="#calc"><span class="mark"><svg width="16" height="16"><use href="#i-sword"/></svg></span><strong id="topTitle">算隊伍</strong></a>
+  <button class="btn sm look" type="button" aria-label="切換外觀"><svg width="18" height="18"><use href="#i-auto"/></svg></button>
+</header>
+
+<main class="main">
+<div class="body">
+
+<section class="view" id="v-calc">
+  <div class="page-h"><h1>算隊伍</h1><p>選好模式和關卡，按「計算最佳隊伍」就會列出前五隊與計算依據。</p></div>
+  <div class="calc">
+    <div class="panel">
+      <div class="card">
+        <div class="card-t">模式</div>
+        <div class="seg" id="modeSeg">
+          <button type="button" data-m="fh">魔物討伐</button>
+          <button type="button" data-m="event">活動</button>
+          <button type="button" data-m="castle">惡魔城</button>
+          <button type="button" data-m="guild">公會聯合戰</button>
+          <button type="button" data-m="arena">黃金競技場</button>
+          <button type="button" data-m="custom">自訂</button>
+        </div>
+        <input type="hidden" id="mode" value="fh">
+        <div style="display:grid;gap:10px;margin-top:14px">
+          <label class="f" data-for="fh">首領<select id="boss"></select></label>
+          <label class="f" data-for="event">活動<select id="ev"></select></label>
+          <label class="f" data-for="castle">塔與樓層<select id="tower"></select></label>
+          <label class="f" data-for="guild">首領<select id="gboss"></select></label>
+          <label class="f" data-for="custom pickEl">敵人屬性<select id="cuEl"><option value="None">無屬性</option><option value="Fire">火</option><option value="Water">水</option><option value="Wind">風</option><option value="Light">光</option><option value="Dark">暗</option></select></label>
+          <label class="f" data-for="arena">上場人數<select id="aSize"><option>3</option><option>4</option><option selected>5</option><option>6</option><option>7</option><option>8</option><option>9</option><option>10</option><option>11</option></select></label>
+        </div>
+        <div class="info" id="stageCard" style="margin-top:14px"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-t">選項</div>
+        <div style="display:grid;gap:2px">
+          <label class="sw"><input type="checkbox" id="sAll"> 不限擁有，用全部服裝計算</label>
+          <label class="sw" data-for="guild"><input type="checkbox" id="sBorrow" checked> 可向公會借 2 名（不必擁有）</label>
+          <label class="sw"><input type="checkbox" id="sCond"> 計入有條件的效果（疊層、指定狀態、反擊等）</label>
+          <label class="sw"><input type="checkbox" id="sBurst" checked> 使用爆發（依「我的服裝」設定的階段，SP 夠才開）</label>
+        </div>
+        <div class="grid2" style="margin-top:8px">
+          <label class="f">計算回合數<input type="number" id="sTurns" value="3" min="1" max="20"></label>
+          <label class="f">沒設定裝備的角色<select id="sGearDef"><option value="rec">用推薦配裝（不含專屬裝備）</option><option value="recEx">用推薦配裝（含專屬裝備）</option><option value="ur4">用 UR4 畢業配裝</option><option value="none">不計裝備</option></select></label>
+          <label class="f" data-for="fh event guild">攻擊弱點<select id="sWp"><option value="0">不打弱點</option></select></label>
+        </div>
+        <details class="adv">
+          <summary>計算假設（可自行調整）</summary>
+          <div class="grid2" style="margin-top:8px">
+            <label class="sw" style="grid-column:1/-1"><input type="checkbox" id="sSpAuto" checked> SP 規則照首領資料（有資料時）</label>
+            <label class="f">起始 SP<input type="number" id="sSP" value="15" min="0" max="99"></label>
+            <label class="f">每回合回復 SP<input type="number" id="sRec" value="6" min="0" max="30"></label>
+            <label class="f">SP 上限（0＝不限）<input type="number" id="sMax" value="0" min="0" max="99"></label>
+            <label class="f">上場人數<input type="number" id="sSize" value="5" min="1" max="5"></label>
+            <label class="f">敵人防禦 %<input type="number" id="sDef" value="0" min="-100" max="90"></label>
+            <label class="f">屬性優勢加成 %<input type="number" id="sAdvP" value="50" min="0" max="300"></label>
+            <label class="f">屬性劣勢倍率<input type="number" id="sDis" value="0.75" step="0.05"></label>
+          </div>
+          <p class="note">每個角色的等級與裝備在「我的服裝」設定；沒設定裝備的角色依上面的選項計算。強化等級、爆發、技能潛能與釋放潛力也在「我的服裝」。</p>
+          <p class="note">「上場人數」用在魔物討伐、活動、惡魔城與自訂；公會聯合戰固定 7 人，黃金競技場在上方選。</p>
+        </details>
+        <button class="btn pri lg" id="run" type="button" style="margin-top:12px">計算最佳隊伍</button>
+      </div>
+    </div>
+
+    <div>
+      <div class="res-h" id="resHead"></div>
+      <div class="teams" id="results"><div class="card empty" style="grid-column:1/-1">選好模式和關卡後按「計算最佳隊伍」。<span class="muted">先到「我的服裝」勾選你有的服裝，結果會更貼近你的帳號。</span></div></div>
+    </div>
+  </div>
+</section>
+
+<section class="view" id="v-roster">
+  <div class="page-h"><h1>我的服裝</h1><p>點大頭貼勾選你擁有的服裝，再設定強化等級（+0～+5）、爆發階段、技能潛能與釋放潛力；每個角色可設定等級、裝備，以及刻印、覺醒。都會記在這台裝置的瀏覽器裡。</p></div>
+  <div class="toolbar">
+    <input type="search" id="rq" placeholder="搜尋角色或服裝">
+    <div class="seg" id="relSeg">
+      <button type="button" data-e="" class="on">全部</button><button type="button" data-e="Fire">火</button><button type="button" data-e="Water">水</button><button type="button" data-e="Wind">風</button><button type="button" data-e="Light">光</button><button type="button" data-e="Dark">暗</button>
+    </div>
+    <button class="btn sm" id="rAll" type="button">全選顯示中</button>
+    <button class="btn sm" id="rNone" type="button">清除顯示中</button>
+    <button class="btn sm" id="rLv5" type="button">顯示中全設 +5</button>
+    <button class="btn sm" id="rLv0" type="button">顯示中全設 +0</button>
+    <button class="btn sm" id="rChOn" type="button">角色潛能全開</button>
+    <button class="btn sm" id="rChOff" type="button">角色潛能全關</button>
+    <select id="rOwn" style="width:auto" aria-label="擁有篩選"><option value="">全部服裝</option><option value="own">只看已擁有</option><option value="not">只看未擁有</option></select>
+    <span class="badge acc" id="ownCount">已勾選 0 套</span>
+  </div>
+  <details class="toolbar backup">
+    <summary>備份與搬到別台裝置</summary>
+    <p class="muted" style="margin:6px 0 8px;font-size:14px">按「複製備份文字」，到另一台裝置貼進下面的框再按「匯入」。會帶過去勾選、強化等級與潛能設定。</p>
+    <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center">
+      <button class="btn sm" id="bkCopy" type="button">複製備份文字</button>
+      <button class="btn sm" id="bkIn" type="button">從檔案匯入</button>
+      <input type="file" id="bkFile" accept=".json,.txt,application/json,text/plain" hidden>
+      <span class="muted" id="bkMsg" role="status" style="font-size:13px"></span>
+    </div>
+    <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:8px">
+      <textarea id="bkText" rows="2" placeholder="把備份文字貼在這裡" aria-label="備份文字" style="flex:1 1 260px;font:14px/1.4 var(--font);padding:8px 10px;border:1px solid var(--border2);border-radius:var(--r-sm);background:var(--surface);color:var(--text);resize:vertical"></textarea>
+      <button class="btn sm pri" id="bkApply" type="button">匯入</button>
+    </div>
+  </details>
+  <div class="chars" id="roster"></div>
+</section>
+
+<section class="view" id="v-data">
+  <div class="page-h"><h1>服裝資料表</h1><p id="dataMeta"></p></div>
+  <div class="toolbar">
+    <input type="search" id="dq" placeholder="搜尋名稱、技能或效果">
+    <select id="dgap" style="width:auto"><option value="">全部</option><option value="gap">只看有缺漏</option><option value="ok">只看完整</option></select>
+  </div>
+  <div class="tw"><table id="dtable" class="stack">
+    <thead><tr><th>服裝</th><th>屬性</th><th>定位</th><th>SP（+0→+5）／冷卻</th><th>目標</th><th>傷害</th><th>技能潛能</th><th>缺漏</th><th>來源</th></tr></thead>
+    <tbody></tbody>
+  </table></div>
+</section>
+
+<section class="view" id="v-method">
+  <div class="page-h"><h1>計算說明</h1><p>分數怎麼算、各模式怎麼處理、資料從哪裡來。</p></div>
+  <div class="doc">
+    <div class="card">
+      <h2>分數是「指定回合數內的總期望傷害」</h2>
+      <p>每支隊伍會逐回合模擬（預設 3 回合，可在「計算回合數」改）：每回合先替能出手的隊友保留 SP（服裝技能優先），剩下的 SP 才依出手順序開爆發；技能放完要等冷卻；增益、減益照持續回合計算；出血、燒傷、觸電等持續傷害在回合結束時結算。出手順序是先回 SP 的輔助、再其他輔助、最後輸出。數字用來比較隊伍高低，不是遊戲裡的實際傷害。</p>
+      <p>單次傷害 ＝ 基礎（攻擊、魔攻或生命）× 技能倍率 × (1＋攻擊%增益) × 暴擊期望 × 連鎖（每層 10%＋連鎖增傷）× (1＋易傷＋增傷) × 屬性 × 防禦 × 防護罩 × 弱點。屬性：有屬性優勢時 ×(1＋(50%＋屬性傷害)/100)；沒有優勢時吃首領的屬性抗性，劣勢再乘劣勢倍率。防禦最多算 90%，固定、純粹傷害無視防禦；防護罩以相乘計算。以生命計算的傷害上限 50,000。公式參考 BD2 Tactical Compendium 的傷害公式整理。</p>
+      <p>技能效果：每套服裝的傷害、增益、減益、持續傷害、SP 回復、冷卻縮短、解除首領防護罩等，用 BD2DB 的戰鬥模型；只在爆發某階段或開了某個技能潛能才有的效果，會照你的設定開關。依目標數的效果以首領單一目標計算；「計入有條件的效果」勾選後才算疊層、指定狀態、反擊等條件。治療、護盾、迴避、嘲諷、召喚物等不影響輸出的效果不計。</p>
+      <p>強化等級與爆發：每套服裝 +0～+5 的 SP、冷卻與技能數值，以及爆發各階段的 SP 與加成，都用 BD2DB 的實際數值。</p>
+      <p>釋放潛力：每套服裝的潛力樹節點可以設定開了幾個。「共同」節點（例如致命率）套用在這個角色的所有服裝，其餘節點只套用在這套服裝；技能潛能（大節點）在服裝下方的按鈕開關。</p>
+      <p>等級與裝備：角色基礎數值用 100 等的數值；設定為未滿 100 等時，攻擊與生命依等級比例推估（目前沒有公開的成長數據）。裝備照 BD2DB 的裝備公式計算：主屬性依裝備等級，精煉加成 ＝ 精煉數值 ×（精煉分數＋6），副屬性每條依等級固定，專屬裝備另有依角色星級的額外屬性。沒設定裝備的角色預設用推薦配裝：照 BD2 Tactical Compendium 的裝備預設，依角色類型（標準輸出、固定傷害、依自身／敵人生命、輔助）選裝備與副屬性，精煉 24（Compendium 的前提是 18 以上）、UR4，防具依首領的攻擊類型選；沒有評估過的服裝改用 UR4 畢業配裝（精煉 24，副屬性致命傷害、攻擊%、致命率）。推薦以角色擁有的第一套有評估的服裝為準，要換成其他服裝的推薦，到「我的服裝」的裝備設定裡套用。</p>
+      <p>首領：有 BD2DB 首領資料的關卡（目前的公會首領與魔物討伐第 74、80～86 期）會用首領的屬性抗性、弱點加成與 SP 規則，並可勾選首領技能造成的狀態（防護罩、易傷、我方增減益）計入。</p>
+      <p>同一角色的不同服裝不會同時上場（黃金競技場例外）。站位與攻擊範圍沒有計算。</p>
+    </div>
+    <div class="modes" id="modeDocs"></div>
+    <div class="card">
+      <h2>資料與缺漏</h2>
+      <ul>
+        <li>服裝數值與技能：BD2DB 繁中版的遊戲資料（各等級 SP、冷卻、技能數值、攻擊目標、技能潛能、潛能能力值、羈絆與常駐潛能），整理日期與套數見資料表上方；效果種類的分類參考 browndust2meta 與 dotgg。</li>
+        <li>繁中名稱：Ludens 攻略資料站、BD2DB 繁中版、Ludens 全角色一覽三處對照，193 套都至少兩個來源相符，2026-12 新服裝取自 BD2DB 繁中版。</li>
+        <li>大頭貼：BrownDust2 L2D Viewer 專案收錄的遊戲頭像；新服裝用 BD2DB 的頭像。</li>
+        <li>魔物討伐首領與活動對照：BD2 Tactical Compendium 的資料檔（第 1～86 期）。</li>
+        <li>技能的繁中名稱與各等級 SP：YES-BD2 專案的角色資料；角色潛能：BD2DB 角色頁，88 個角色都有。</li>
+        <li>裝備數值表、首領技能與 SP 規則：BD2DB 的裝備資料與首領範本；傷害公式：BD2 Tactical Compendium 的傷害公式整理。</li>
+        <li>推薦裝備：BD2 Tactical Compendium（botan14xd/BD2-Overview）的裝備預設與角色分類，內容以 CC BY 4.0 授權，本站改寫成繁中並改用 BD2DB 的裝備編號。</li>
+        <li>GitHub 版每天自動從 BD2DB 與 Compendium 更新；BD2DB 出現新服裝時會自動建立，定位與目標是程式判斷，技能說明文字要人工補。</li>
+        <li>屬性劣勢倍率 0.75 與 100 等以下的數值是假設，可在「計算假設」調整。</li>
+      </ul>
+      <p class="source">
+        <a href="https://browndust2meta.com/costumes/">browndust2meta</a>・
+        <a href="https://browndust2-db.souseha.com/tw/costumes">BD2DB 繁中版</a>・
+        <a href="https://guide.ludens.com.tw/browndust2/characters/">Ludens 攻略資料站</a>・
+        <a href="https://www.ludens.com.tw/browndust2-characters-list/">Ludens 全角色一覽</a>・
+        <a href="https://botan14xd.github.io/BD2-Overview/">BD2 Tactical Compendium</a>・
+        <a href="https://github.com/mirasaveher/BrownDust2-L2D-Viewer">BrownDust2 L2D Viewer</a>・
+        <a href="https://github.com/nobell001/YES-BD2">YES-BD2</a>
+      </p>
+    </div>
+  </div>
+</section>
+
+</div>
+<footer class="foot">
+  <p>玩家自製工具，與 NEOWIZ 無關；遊戲名稱、角色與圖片版權屬於 NEOWIZ。數值整理至 2026-12-19，可能與最新版本不同。</p>
+</footer>
+</main>
+
+<nav class="tabs" id="tabs" aria-label="主要導覽">
+  <a href="#calc"><svg><use href="#i-calc"/></svg><span>算隊伍</span></a>
+  <a href="#roster"><svg><use href="#i-users"/></svg><span>我的服裝</span></a>
+  <a href="#data"><svg><use href="#i-table"/></svg><span>資料表</span></a>
+  <a href="#method"><svg><use href="#i-book"/></svg><span>說明</span></a>
+</nav>
+
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+<script src="engine.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

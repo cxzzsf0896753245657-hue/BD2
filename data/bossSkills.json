@@ -1,0 +1,1004 @@
+[
+{
+"kind": "guild-raid-boss",
+"id": 31,
+"name": "水之統治者亞克·帕爾拉斯",
+"en": "Lord of Water Arc Farlas",
+"el": "Water",
+"atk": "ATK",
+"res": 50,
+"imm": [
+"knockback",
+"silence"
+],
+"wp": [
+100
+],
+"sp": {
+"start": 15,
+"recover": 6,
+"maxSp": 30
+},
+"skills": [
+{
+"code": "C1",
+"name": "收縮水壓",
+"desc": "條件 － 體力50%以下\n滿足條件時將優先預約技能\n每個戰鬥最多可預約1次，並在下一回合預約水壓水雷\n對敵人造成相當於自身攻擊力1000%的物理傷害。敵人持有的有益效果數量達10個或以上時，解除對敵人套用的有益效果。\n攻擊陣型最前面的目標 。",
+"id": "guild-raid-boss-31-skill-1"
+},
+{
+"code": "S1",
+"name": "大地支配者",
+"desc": "對敵人造成相當於自身攻擊力300%的物理傷害。\n與配置的目標無關，以中央第1格為基準進行範圍攻擊。",
+"id": "guild-raid-boss-31-skill-2"
+},
+{
+"code": "C2",
+"name": "山脈斬",
+"desc": "條件－7回合以上\n此技能每個戰鬥最多可預約1次。\n對敵人造成相當於自身攻擊力500%的物理傷害。每命中一個目標，傷害量增加200%。20回合期間，對處於持續傷害狀態的所有部位套用90%的防護罩效果。\n與配置的目標無關，以中央第1格為基準進行範圍攻擊。",
+"id": "guild-raid-boss-31-skill-3"
+},
+{
+"code": "C3",
+"name": "水壓水雷",
+"desc": "條件 - 預約收縮水壓技能\n10回合期間，對所有部位套用90%的防護罩效果。",
+"id": "guild-raid-boss-31-skill-4"
+},
+{
+"code": "C4",
+"name": "震撼大地者",
+"desc": "條件－狂暴化\n對敵人造成相當於自身攻擊力600%的物理傷害。\n與配置的目標無關，以中央第1格為基準進行範圍攻擊。",
+"id": "guild-raid-boss-31-skill-5"
+},
+{
+"code": "C5",
+"name": "海嘯的彼岸",
+"desc": "條件 - 使用收縮水壓後，在使用下一個技能前，魔王體力達到30%以下\n此技能每個戰鬥最多可預約1次。\n3回合期間，使其處於制動狀態，無法行動。3回合期間，對魔物的所有部位套用200%的脆弱效果。",
+"id": "guild-raid-boss-31-skill-6"
+},
+{
+"code": "C6",
+"name": "與深海的契約",
+"desc": "條件 - 3回合以上\n此技能每個戰鬥最多可預約1次。\n攻擊敵人3次，每次攻擊時，造成相當於自身攻擊力400%的物理傷害。8回合期間，對魔獸的所有部位套用100%的風屬性脆弱效果。解除套用於敵人的有益效果。\n與配置的目標無關，以中央第1格為基準進行範圍攻擊。",
+"id": "guild-raid-boss-31-skill-7"
+},
+{
+"code": "C7",
+"name": "大陸崩裂",
+"desc": "條件－19回合以上\n滿足條件時可預約技能\n解除套用於敵人的有益效果，使敵人立即死亡。\n攻擊陣型最前面的目標 。",
+"id": "guild-raid-boss-31-skill-8"
+}
+],
+"presets": [
+{
+"id": "guild-raid-boss-31-buff-975903011",
+"title": "guild-raid-boss-31-skill-3-Barrier",
+"type": "Buff",
+"b": "Barrier",
+"v": 90,
+"dur": 20,
+"atk": "ALL",
+"vt": null,
+"skill": "山脈斬"
+},
+{
+"id": "guild-raid-boss-31-buff-975904001",
+"title": "guild-raid-boss-31-skill-4-Barrier",
+"type": "Buff",
+"b": "Barrier",
+"v": 90,
+"dur": 10,
+"atk": "ALL",
+"vt": null,
+"skill": "水壓水雷"
+},
+{
+"id": "guild-raid-boss-31-buff-975900102",
+"title": "guild-raid-boss-31-skill-6-Vulnerability",
+"type": "Debuff",
+"b": "DMG",
+"v": 200,
+"dur": 3,
+"atk": "ALL",
+"vt": "all",
+"skill": "海嘯的彼岸"
+},
+{
+"id": "guild-raid-boss-31-buff-975902102",
+"title": "guild-raid-boss-31-skill-7-Vulnerability",
+"type": "Debuff",
+"b": "DMG",
+"v": 100,
+"dur": 8,
+"atk": "ALL",
+"vt": "wind",
+"skill": "與深海的契約"
+}
+]
+},
+{
+"kind": "monster-hunt",
+"id": 70,
+"name": "蛇怪（火）",
+"en": "Basilisk (Fire)",
+"el": "Fire",
+"atk": "ATK",
+"res": 50,
+"imm": [
+"knockback",
+"silence"
+],
+"wp": [
+100,
+200
+],
+"sp": {
+"start": 15,
+"recover": 6
+},
+"skills": [
+{
+"code": "S1",
+"name": "吞噬之口",
+"desc": "對敵人造成相當於自身攻擊力500%的物理傷害。若敵人為次要目標，則解除套用的有益效果並使其立即死亡。\n與配置的目標無關，以玩家左側第1格為標準進行範圍攻擊。",
+"id": "hunt-70-skill-1"
+},
+{
+"code": "S2",
+"name": "震懾一擊",
+"desc": "對敵人造成相當於自身攻擊力500%的物理傷害。若敵人為次要目標，則解除套用的有益效果並使其立即死亡。所有部位的有害效果持續回合數延長4回合。\n與配置的目標無關，均以中央第1格為準進行範圍攻擊。",
+"id": "hunt-70-skill-2"
+},
+{
+"code": "S3",
+"name": "沸騰的殺意",
+"desc": "攻擊敵人10次，每次攻擊時，造成相當於攻擊力80%的物理傷害。2回合期間，對敵人套用造成的連鎖傷害增加20%的效果。\n與配置的目標無關，均以中央第1格為準進行範圍攻擊。",
+"id": "hunt-70-skill-3"
+},
+{
+"code": "S4",
+"name": "蛇恐懼",
+"desc": "解除套用於敵人的有益效果，使敵人立即死亡。",
+"id": "hunt-70-skill-4"
+},
+{
+"code": "C1",
+"name": "刺鱗",
+"desc": "在任何部位疊加20以上連鎖時發動該技能。\n該技能每次戰鬥最多可發動1次。\n5回合期間，對魔物的所有部位套用300%的脆弱效果。",
+"id": "hunt-70-skill-5"
+},
+{
+"code": "C2",
+"name": "自我溶解",
+"desc": "在任何部位疊加50以上連鎖時發動該技能。\n該技能每次戰鬥最多可發動1次。\n所有部位的有害效果持續回合數延長10回合。",
+"id": "hunt-70-skill-6"
+}
+],
+"presets": [
+{
+"id": "hunt-70-buff-927000002",
+"title": "hunt-70-skill-3-ChainDMG",
+"type": "Buff",
+"b": "ChainDMG",
+"v": 20,
+"dur": 2,
+"atk": "ALL",
+"vt": null,
+"skill": "沸騰的殺意"
+},
+{
+"id": "hunt-70-buff-927007001",
+"title": "hunt-70-skill-5-Vulnerability",
+"type": "Debuff",
+"b": "DMG",
+"v": 300,
+"dur": 5,
+"atk": "ALL",
+"vt": "all",
+"skill": "刺鱗"
+}
+]
+},
+{
+"kind": "monster-hunt",
+"id": 74,
+"name": "礦山精靈（暗）",
+"en": "Spirit of the Mine (Dark)",
+"el": "Dark",
+"atk": "ATK",
+"res": 0,
+"imm": [
+"knockback",
+"silence"
+],
+"wp": [
+100,
+400
+],
+"sp": {
+"start": 20,
+"recover": 5
+},
+"skills": [
+{
+"code": "S1",
+"name": "衝天結晶",
+"desc": "若敵人處於受到傷害反擊狀態時，則在1回合期間，使敵人的防禦力降低200%。對敵人造成相當於自身攻擊力400%的物理傷害。4回合期間，每回合對敵人造成相當於敵人目前生命力10%的物理傷害腐敗效果。\n與配置的目標無關，以玩家左側第1格為標準進行範圍攻擊。",
+"id": "hunt-74-skill-1"
+},
+{
+"code": "S2",
+"name": "礦脈噴發",
+"desc": "若敵人處於受到傷害反擊狀態時，則在1回合期間，使敵人的防禦力降低200%。對敵人造成相當於自身攻擊力400%的物理傷害。2回合期間，處於持續傷害狀態的敵人屬性傷害增加200%。\n與配置的目標無關，均以中央第1格為準進行範圍攻擊。",
+"id": "hunt-74-skill-2"
+},
+{
+"code": "S3",
+"name": "裂礦斬",
+"desc": "若敵人處於受到傷害反擊狀態時，則在1回合期間，使敵人的防禦力降低200%。攻擊敵人2次，每次攻擊時，造成相當於自身攻擊力200%的物理傷害。4回合期間，每回合對敵人造成相當於敵人目前生命力10%的物理傷害腐敗效果。\n與配置的目標無關，均以中央第1格為準進行範圍攻擊。",
+"id": "hunt-74-skill-3"
+},
+{
+"code": "S4",
+"name": "輝光之刺",
+"desc": "若敵人處於受到傷害反擊狀態時，則在1回合期間，使敵人的防禦力降低200%。攻擊敵人4次，每次攻擊時，造成相當於自身攻擊力100%的物理傷害。2回合期間，處於持續傷害狀態的敵人屬性傷害增加200%。\n與配置的目標無關，均以中央第1格為準進行範圍攻擊。",
+"id": "hunt-74-skill-4"
+},
+{
+"code": "S5",
+"name": "落石迴響",
+"desc": "解除套用於敵人的有益效果，使敵人立即死亡。",
+"id": "hunt-74-skill-5"
+},
+{
+"code": "C1",
+"name": "結晶化睡眠",
+"desc": "當玩家角色中的任何人具有能力值強化效果時，觸發此技能。\n該技能每個出戰隊伍最多可發動1次。\n10回合期間，對魔物的所有部位套用100%的脆弱效果。",
+"id": "hunt-74-skill-6"
+}
+],
+"presets": [
+{
+"id": "hunt-74-buff-927404010",
+"title": "hunt-74-skill-1-DEF",
+"type": "Debuff",
+"b": "DEF",
+"v": 200,
+"dur": 1,
+"atk": "ALL",
+"vt": null,
+"skill": "衝天結晶"
+},
+{
+"id": "hunt-74-buff-927405010",
+"title": "hunt-74-skill-2-DEF",
+"type": "Debuff",
+"b": "DEF",
+"v": 200,
+"dur": 1,
+"atk": "ALL",
+"vt": null,
+"skill": "礦脈噴發"
+},
+{
+"id": "hunt-74-buff-927405012",
+"title": "hunt-74-skill-2-ADMG",
+"type": "Buff",
+"b": "ADMG",
+"v": 200,
+"dur": 2,
+"atk": "ALL",
+"vt": null,
+"skill": "礦脈噴發"
+},
+{
+"id": "hunt-74-buff-927402010",
+"title": "hunt-74-skill-3-DEF",
+"type": "Debuff",
+"b": "DEF",
+"v": 200,
+"dur": 1,
+"atk": "ALL",
+"vt": null,
+"skill": "裂礦斬"
+},
+{
+"id": "hunt-74-buff-927403010",
+"title": "hunt-74-skill-4-DEF",
+"type": "Debuff",
+"b": "DEF",
+"v": 200,
+"dur": 1,
+"atk": "ALL",
+"vt": null,
+"skill": "輝光之刺"
+},
+{
+"id": "hunt-74-buff-927403012",
+"title": "hunt-74-skill-4-ADMG",
+"type": "Buff",
+"b": "ADMG",
+"v": 200,
+"dur": 2,
+"atk": "ALL",
+"vt": null,
+"skill": "輝光之刺"
+},
+{
+"id": "hunt-74-buff-927401001",
+"title": "hunt-74-skill-6-Vulnerability",
+"type": "Debuff",
+"b": "DMG",
+"v": 100,
+"dur": 10,
+"atk": "ALL",
+"vt": "all",
+"skill": "結晶化睡眠"
+}
+]
+},
+{
+"kind": "monster-hunt",
+"id": 75,
+"name": "深淵的魔姬卡（水）",
+"en": "Dark Magica (Water)",
+"el": "Water",
+"atk": "MATK",
+"res": 50,
+"imm": [
+"knockback",
+"silence"
+],
+"wp": [
+100,
+200
+],
+"sp": {
+"start": 15,
+"recover": 7
+},
+"skills": [
+{
+"code": "S1",
+"name": "快門時刻",
+"desc": "若頭部處於能力值弱化狀態時，則頭部在3回合期間，套用施加的傷害增加100%的增強效果。對敵人造成相當於自身魔法力800%的魔法傷害。10回合期間，敵人的魔法抵抗減少50%。\n與配置的目標無關，以玩家左側第1格為標準進行範圍攻擊。",
+"id": "hunt-75-skill-1"
+},
+{
+"code": "S2",
+"name": "魔力萃取",
+"desc": "若頭部處於能力值弱化狀態時，則頭部在3回合期間，套用施加的傷害增加100%的增強效果。對敵人造成相當於自身魔法力800%的魔法傷害。2回合期間，對所有部位套用100%閃避敵人攻擊的迴避效果。\n與配置的目標無關，以玩家右側第1格為準進行範圍攻擊。",
+"id": "hunt-75-skill-2"
+},
+{
+"code": "S3",
+"name": "扭曲的心靈",
+"desc": "攻擊敵人2次，每次攻擊時，造成相當於自身魔法力800%的魔法傷害。2回合期間，對所有部位套用100%閃避敵人攻擊的迴避效果。2回合期間，敵人的屬性傷害增加100%。\n與配置的目標無關，均以中央第1格為準進行範圍攻擊。",
+"id": "hunt-75-skill-3"
+},
+{
+"code": "S4",
+"name": "無盡的墜落",
+"desc": "解除套用於敵人的有益效果，使敵人立即死亡。",
+"id": "hunt-75-skill-4"
+},
+{
+"code": "C1",
+"name": "深淵的呼喚",
+"desc": "若該部位進入增強狀態時發動該技能。\n該技能每個出戰隊伍最多可發動2次。\n攻擊敵人4次，每次攻擊時，造成相當於自身魔法力200%的魔法傷害。4回合期間，對所有部位套用標記效果。若部位已套用標記效果，則3回合期間，變為對該部位套用受到的傷害增加10%的效果。5回合期間，對魔獸的所有部位套用100%的脆弱疊加效果。最多可賦予疊加至2。\n與配置的目標無關，均以中央第3格為準進行範圍攻擊。",
+"id": "hunt-75-skill-5"
+}
+],
+"presets": [
+{
+"id": "hunt-75-buff-927505002",
+"title": "hunt-75-skill-1-MDEF",
+"type": "Debuff",
+"b": "MDEF",
+"v": 50,
+"dur": 10,
+"atk": "ALL",
+"vt": null,
+"skill": "快門時刻"
+},
+{
+"id": "hunt-75-buff-927505012",
+"title": "hunt-75-skill-1-DMG",
+"type": "Buff",
+"b": "DMG",
+"v": 100,
+"dur": 3,
+"atk": "ALL",
+"vt": null,
+"skill": "快門時刻"
+},
+{
+"id": "hunt-75-buff-927506002",
+"title": "hunt-75-skill-2-Evasion",
+"type": "Buff",
+"b": "Evasion",
+"v": 0,
+"dur": 2,
+"atk": null,
+"vt": null,
+"skill": "魔力萃取"
+},
+{
+"id": "hunt-75-buff-927506012",
+"title": "hunt-75-skill-2-DMG",
+"type": "Buff",
+"b": "DMG",
+"v": 100,
+"dur": 3,
+"atk": "ALL",
+"vt": null,
+"skill": "魔力萃取"
+},
+{
+"id": "hunt-75-buff-927502002",
+"title": "hunt-75-skill-3-ADMG",
+"type": "Buff",
+"b": "ADMG",
+"v": 100,
+"dur": 2,
+"atk": "ALL",
+"vt": null,
+"skill": "扭曲的心靈"
+},
+{
+"id": "hunt-75-buff-927502003",
+"title": "hunt-75-skill-3-Evasion",
+"type": "Buff",
+"b": "Evasion",
+"v": 0,
+"dur": 2,
+"atk": null,
+"vt": null,
+"skill": "扭曲的心靈"
+},
+{
+"id": "hunt-75-buff-927500003",
+"title": "hunt-75-skill-5-Vulnerability",
+"type": "Debuff",
+"b": "DMG",
+"v": 100,
+"dur": 5,
+"atk": "ALL",
+"vt": "all",
+"skill": "深淵的呼喚"
+},
+{
+"id": "hunt-75-buff-927500011",
+"title": "hunt-75-skill-5-ChainDMG",
+"type": "Debuff",
+"b": "ChainDMG",
+"v": 10,
+"dur": 3,
+"atk": "ALL",
+"vt": null,
+"skill": "深淵的呼喚"
+},
+{
+"id": "hunt-75-buff-927500002",
+"title": "hunt-75-skill-5-IgnoreEvasionMark",
+"type": "Debuff",
+"b": "IgnoreEvasionMark",
+"v": 0,
+"dur": 4,
+"atk": null,
+"vt": null,
+"skill": "深淵的呼喚"
+}
+]
+},
+{
+"kind": "monster-hunt",
+"id": 76,
+"name": "怪誕淑女（火）",
+"en": "Frankenlady (Fire)",
+"el": "Fire",
+"atk": "ATK",
+"res": 50,
+"imm": [
+"knockback",
+"silence"
+],
+"wp": [
+100
+],
+"sp": {
+"start": 15,
+"recover": 5
+},
+"skills": [
+{
+"code": "S1",
+"name": "拂塵",
+"desc": "攻擊敵人4次，每次攻擊時，造成相當於自身攻擊力100%的物理傷害。6回合期間，敵人的攻擊力減少20%。若敵人為魔法類型，則變為在6回合期間，魔法力減少20%。\n與配置的目標無關，以玩家左側第1格為標準進行範圍攻擊。",
+"id": "hunt-76-skill-1"
+},
+{
+"code": "S2",
+"name": "驅逐不速之客",
+"desc": "攻擊敵人5次，每次攻擊時，造成相當於自身攻擊力150%的物理傷害。4回合期間，對敵人套用50%的脆弱效果。4回合期間，對敵人套用相當於自身攻擊力100%物理傷害的燒傷效果。\n與配置的目標無關，均以中央第1格為準進行範圍攻擊。",
+"id": "hunt-76-skill-2"
+},
+{
+"code": "S3",
+"name": "強制整理",
+"desc": "對敵人造成相當於自身攻擊力300%的物理傷害。2回合期間，敵人的致命傷害增加200%。\n與配置的目標無關，均以中央第2格為準進行範圍攻擊。",
+"id": "hunt-76-skill-3"
+},
+{
+"code": "S4",
+"name": "大掃除時間",
+"desc": "解除套用於敵人的有益效果，使敵人立即死亡。",
+"id": "hunt-76-skill-4"
+},
+{
+"code": "C1",
+"name": "滅菌消毒",
+"desc": "當玩家角色中的任何人具有能力值強化效果時，觸發此技能。\n該技能每個出戰隊伍最多可發動1次。\n對敵人造成相當於自身攻擊力300%的物理傷害。10回合期間，對主要目標的敵人套用1連鎖強化的效果。\n與配置的目標無關，均以中央第1格為準進行範圍攻擊。",
+"id": "hunt-76-skill-5"
+},
+{
+"code": "C2",
+"name": "完美主義者的疏忽",
+"desc": "在任何部位疊加10以上連鎖時發動該技能。\n該技能每個出戰隊伍最多可發動1次。\n8回合期間，對魔物的所有部位套用100%的脆弱效果。",
+"id": "hunt-76-skill-6"
+}
+],
+"presets": [
+{
+"id": "hunt-76-buff-927604002",
+"title": "hunt-76-skill-1-ATK%",
+"type": "Debuff",
+"b": "ATK%",
+"v": 20,
+"dur": 6,
+"atk": "ALL",
+"vt": null,
+"skill": "拂塵"
+},
+{
+"id": "hunt-76-buff-927604011",
+"title": "hunt-76-skill-1-MATK%",
+"type": "Debuff",
+"b": "MATK%",
+"v": 20,
+"dur": 6,
+"atk": "ALL",
+"vt": null,
+"skill": "拂塵"
+},
+{
+"id": "hunt-76-buff-927603002",
+"title": "hunt-76-skill-2-Vulnerability",
+"type": "Debuff",
+"b": "DMG",
+"v": 50,
+"dur": 4,
+"atk": "ALL",
+"vt": "all",
+"skill": "驅逐不速之客"
+},
+{
+"id": "hunt-76-buff-927605002",
+"title": "hunt-76-skill-3-CDMG",
+"type": "Buff",
+"b": "CDMG",
+"v": 200,
+"dur": 2,
+"atk": "ALL",
+"vt": null,
+"skill": "強制整理"
+},
+{
+"id": "hunt-76-buff-927601011",
+"title": "hunt-76-skill-5-Chain",
+"type": "Buff",
+"b": "Chain",
+"v": 1,
+"dur": 10,
+"atk": "ALL",
+"vt": null,
+"skill": "滅菌消毒"
+},
+{
+"id": "hunt-76-buff-927602001",
+"title": "hunt-76-skill-6-Vulnerability",
+"type": "Debuff",
+"b": "DMG",
+"v": 100,
+"dur": 8,
+"atk": "ALL",
+"vt": "all",
+"skill": "完美主義者的疏忽"
+}
+]
+},
+{
+"kind": "monster-hunt",
+"id": 77,
+"name": "心魔（光）",
+"en": "Complex (Light)",
+"el": "Light",
+"atk": "MATK",
+"res": 0,
+"imm": [
+"knockback",
+"silence",
+"weakening"
+],
+"wp": [
+100,
+200
+],
+"sp": {
+"start": 15,
+"recover": 4
+},
+"skills": [
+{
+"code": "S1",
+"name": "不安的右手",
+"desc": "對敵人造成相當於自身魔法力500%的魔法傷害。3回合期間，對敵人套用相當於自身魔法力100%魔法傷害的出血效果。\n與配置的目標無關，均以中央第1格為準進行範圍攻擊。",
+"id": "hunt-77-skill-1"
+},
+{
+"code": "S2",
+"name": "恐懼轉移",
+"desc": "解除套用於敵人的防護罩和能量防衛效果。攻擊敵人2次，每次攻擊時，造成相當於自身魔法力500%的魔法固定傷害。\n攻擊陣型最前面的目標 。",
+"id": "hunt-77-skill-2"
+},
+{
+"code": "S3",
+"name": "矛盾的內心",
+"desc": "對敵人造成相當於自身魔法力500%的魔法傷害。2回合期間，對敵人套用沉默效果。\n與配置的目標無關，均以中央第2格為準進行範圍攻擊。",
+"id": "hunt-77-skill-3"
+},
+{
+"code": "S4",
+"name": "最終的絕望",
+"desc": "解除套用於敵人的有益效果，使敵人立即死亡。",
+"id": "hunt-77-skill-4"
+},
+{
+"code": "C1",
+"name": "厭惡希望",
+"desc": "在玩家回合結束時，若SP為5以下時，將發動此技能。\n該技能每個出戰隊伍最多可發動1次。\n10回合期間，對所有部位套用100%的暗屬性脆弱效果。若部位的連鎖數達5或以上時，則在10回合期間，變為套用50%的防護罩效果。此效果不會因解除效果而解除。",
+"id": "hunt-77-skill-5"
+},
+{
+"code": "C2",
+"name": "嫉妒的悲鳴",
+"desc": "玩家回合結束時，若SP為10以上時發動該技能。\n該技能每個出戰隊伍最多可發動1次。\n對敵人造成相當於自身魔法力500%的魔法傷害。3回合期間，對處於持續傷害狀態的敵人，套用不會受到魔法類型攻擊傷害的效果。\n與配置的目標無關，均以中央第1格為準進行範圍攻擊。",
+"id": "hunt-77-skill-6"
+}
+],
+"presets": [
+{
+"id": "hunt-77-buff-927703002",
+"title": "hunt-77-skill-3-Silence",
+"type": "Debuff",
+"b": "Silence",
+"v": 0,
+"dur": 2,
+"atk": null,
+"vt": null,
+"skill": "矛盾的內心"
+},
+{
+"id": "hunt-77-buff-927700010",
+"title": "hunt-77-skill-5-Barrier",
+"type": "Buff",
+"b": "Barrier",
+"v": 50,
+"dur": 10,
+"atk": "ALL",
+"vt": null,
+"skill": "厭惡希望"
+},
+{
+"id": "hunt-77-buff-927700001",
+"title": "hunt-77-skill-5-Vulnerability",
+"type": "Debuff",
+"b": "DMG",
+"v": 100,
+"dur": 10,
+"atk": "ALL",
+"vt": "dark",
+"skill": "厭惡希望"
+},
+{
+"id": "hunt-77-buff-927705011",
+"title": "hunt-77-skill-6-DamageImmune",
+"type": "Buff",
+"b": "DamageImmune",
+"v": 0,
+"dur": 3,
+"atk": "MATK",
+"vt": null,
+"skill": "嫉妒的悲鳴"
+}
+]
+},
+{
+"kind": "monster-hunt",
+"id": 78,
+"name": "巴斯皮斯（風）",
+"en": "Baspis (Wind)",
+"el": "Wind",
+"atk": "ATK",
+"res": 50,
+"imm": [
+"knockback",
+"silence"
+],
+"wp": [
+100
+],
+"sp": {
+"start": 15,
+"recover": 5
+},
+"skills": [
+{
+"code": "S1",
+"name": "應援！開始囉！",
+"desc": "3回合期間，對頭部套用施加的傷害增加100%的增強效果。攻擊敵人2次，每次攻擊時，造成相當於自身攻擊力1000%的物理傷害。每命中一個目標，傷害量將減少150%。傷害量將以首次攻擊為基準固定。解除套用於敵人的防護罩和能量防衛效果。",
+"id": "hunt-78-skill-1"
+},
+{
+"code": "S2",
+"name": "動感彩球連擊！",
+"desc": "3回合期間，對頭部套用施加的傷害增加100%的增強效果。攻擊敵人3次，每次攻擊時，造成相當於自身攻擊力800%的物理傷害。每命中一個目標，傷害量將減少150%。傷害量將以首次攻擊為基準固定。解除套用於敵人的防護罩和能量防衛效果。",
+"id": "hunt-78-skill-2"
+},
+{
+"code": "S3",
+"name": "活力療癒伸展操！",
+"desc": "對敵人造成相當於自身攻擊力200%的物理固定傷害。解除套用於敵人的有益效果。\n與配置的目標無關，以玩家左側第1格為標準進行範圍攻擊。",
+"id": "hunt-78-skill-3"
+},
+{
+"code": "S4",
+"name": "薩卡薩卡班班！",
+"desc": "解除套用於敵人的有益效果，使敵人立即死亡。",
+"id": "hunt-78-skill-4"
+},
+{
+"code": "C1",
+"name": "應援口號！開始！",
+"desc": "在任何部位疊加20以上連鎖時發動該技能。\n該技能每個出戰隊伍最多可發動1次。\n4回合期間，對魔獸的所有部位套用100%的火屬性脆弱效果。",
+"id": "hunt-78-skill-5"
+},
+{
+"code": "C2",
+"name": "人體波浪！開始！",
+"desc": "在任何部位疊加25以上連鎖時發動該技能。\n該技能每個出戰隊伍最多可發動1次。\n4回合期間，對魔獸的所有部位套用100%的火屬性脆弱效果。",
+"id": "hunt-78-skill-6"
+}
+],
+"presets": [
+{
+"id": "hunt-78-buff-927804002",
+"title": "hunt-78-skill-1-DMG",
+"type": "Buff",
+"b": "DMG",
+"v": 100,
+"dur": 3,
+"atk": "ALL",
+"vt": null,
+"skill": "應援！開始囉！"
+},
+{
+"id": "hunt-78-buff-927803002",
+"title": "hunt-78-skill-2-DMG",
+"type": "Buff",
+"b": "DMG",
+"v": 100,
+"dur": 3,
+"atk": "ALL",
+"vt": null,
+"skill": "動感彩球連擊！"
+},
+{
+"id": "hunt-78-buff-927801001",
+"title": "hunt-78-skill-5-Vulnerability",
+"type": "Debuff",
+"b": "DMG",
+"v": 100,
+"dur": 4,
+"atk": "ALL",
+"vt": "fire",
+"skill": "應援口號！開始！"
+},
+{
+"id": "hunt-78-buff-927802001",
+"title": "hunt-78-skill-6-Vulnerability",
+"type": "Debuff",
+"b": "DMG",
+"v": 100,
+"dur": 4,
+"atk": "ALL",
+"vt": "fire",
+"skill": "人體波浪！開始！"
+}
+]
+},
+{
+"kind": "monster-hunt",
+"id": 79,
+"name": "GNR-GH01（暗）",
+"en": "GNR-GH01 (Dark)",
+"el": "Dark",
+"atk": "ATK",
+"res": 0,
+"imm": [
+"knockback",
+"silence"
+],
+"wp": [
+100
+],
+"sp": {
+"start": 15,
+"recover": 5
+},
+"skills": [
+{
+"code": "S1",
+"name": "煞車痕跡",
+"desc": "攻擊敵人9次，每次攻擊時，造成相當於自身攻擊力85%的物理傷害。4回合期間，對主要目標的敵人套用集中攻擊效果。此效果不會因解除效果而解除。8回合期間，敵人的攻擊力或魔法力將根據敵人的攻擊類型增加100%。",
+"id": "hunt-79-skill-1"
+},
+{
+"code": "S2",
+"name": "氮氣突擊",
+"desc": "解除套用於敵人的有益效果。攻擊敵人6次，每次攻擊時，造成相當於自身攻擊力200%的物理固定傷害。若敵人處於集中攻擊狀態，則變為造成相當於自身攻擊力200%的物理傷害。",
+"id": "hunt-79-skill-2"
+},
+{
+"code": "S3",
+"name": "公路暴怒",
+"desc": "解除套用於敵人的有益效果，使敵人立即死亡。2回合期間，對魔物的所有部位套用100%的脆弱效果。\n與配置的目標無關，均以中央第1格為準進行範圍攻擊。",
+"id": "hunt-79-skill-3"
+},
+{
+"code": "S4",
+"name": "引擎超負荷",
+"desc": "2回合期間，對魔物的所有部位套用100%的脆弱效果。",
+"id": "hunt-79-skill-4"
+},
+{
+"code": "S5",
+"name": "鈦金衝擊",
+"desc": "解除套用於敵人的有益效果，使敵人立即死亡。",
+"id": "hunt-79-skill-5"
+},
+{
+"code": "C1",
+"name": "加速衝刺",
+"desc": "在任何部位疊加8以上連鎖時發動該技能。\n該技能每個出戰隊伍最多可發動1次。\n解除套用於敵人的有益效果，使敵人立即死亡。",
+"id": "hunt-79-skill-6"
+}
+],
+"presets": [
+{
+"id": "hunt-79-buff-927901011",
+"title": "hunt-79-skill-1-ConcentratedFire",
+"type": "Debuff",
+"b": "ConcentratedFire",
+"v": 0,
+"dur": 4,
+"atk": null,
+"vt": null,
+"skill": "煞車痕跡"
+},
+{
+"id": "hunt-79-buff-927901003",
+"title": "hunt-79-skill-1-ATK%",
+"type": "Buff",
+"b": "ATK%",
+"v": 100,
+"dur": 8,
+"atk": "ALL",
+"vt": null,
+"skill": "煞車痕跡"
+},
+{
+"id": "hunt-79-buff-927901012",
+"title": "hunt-79-skill-1-MATK%",
+"type": "Buff",
+"b": "MATK%",
+"v": 100,
+"dur": 8,
+"atk": "ALL",
+"vt": null,
+"skill": "煞車痕跡"
+},
+{
+"id": "hunt-79-buff-927903002",
+"title": "hunt-79-skill-3-Vulnerability",
+"type": "Debuff",
+"b": "DMG",
+"v": 100,
+"dur": 2,
+"atk": "ALL",
+"vt": "all",
+"skill": "公路暴怒"
+},
+{
+"id": "hunt-79-buff-927905001",
+"title": "hunt-79-skill-4-Vulnerability",
+"type": "Debuff",
+"b": "DMG",
+"v": 100,
+"dur": 2,
+"atk": "ALL",
+"vt": "all",
+"skill": "引擎超負荷"
+}
+]
+},
+{
+"kind": "monster-hunt",
+"id": 80,
+"name": "量產型聖誕機器人（光）",
+"en": "Mass-Produced Santaroid (Light)",
+"el": "Light",
+"atk": "MATK",
+"res": 0,
+"imm": [
+"knockback",
+"silence"
+],
+"wp": [
+100
+],
+"sp": {
+"start": 15,
+"recover": 7
+},
+"skills": [
+{
+"code": "S1",
+"name": "發現瑕疵品",
+"desc": "對敵人造成相當於自身魔法力200%的魔法傷害。24回合期間，對所有部位套用觸電效果，該效果造成相當於自身魔法力10%的魔法傷害。10回合期間，對出血狀態的部位套用觸電效果，該效果造成相當於自身魔法力10%的魔法傷害。",
+"id": "hunt-80-skill-1"
+},
+{
+"code": "S2",
+"name": "驚喜禮物",
+"desc": "對敵人造成相當於自身魔法力200%的魔法傷害。24回合期間，對所有部位套用觸電效果，該效果造成相當於自身魔法力10%的魔法傷害。10回合期間，對出血狀態的部位套用觸電效果，該效果造成相當於自身魔法力10%的魔法傷害。",
+"id": "hunt-80-skill-2"
+},
+{
+"code": "S3",
+"name": "不可以哭喔",
+"desc": "解除套用於敵人的有益效果，使敵人立即死亡。",
+"id": "hunt-80-skill-3"
+},
+{
+"code": "C1",
+"name": "發現乖孩子！",
+"desc": "當任一部位進入流血持續傷害狀態時發動該技能。\n該技能每個出戰隊伍最多可發動1次。\n對敵人造成相當於自身魔法力500%的魔法傷害。24回合期間，對所有部位套用觸電效果，該效果造成相當於自身魔法力10%的魔法傷害。6回合期間，敵人的屬性傷害增加100%。\n與配置的目標無關，均以中央第1格為準進行範圍攻擊。",
+"id": "hunt-80-skill-4"
+}
+],
+"presets": [
+{
+"id": "hunt-80-buff-928000003",
+"title": "hunt-80-skill-4-ADMG",
+"type": "Buff",
+"b": "ADMG",
+"v": 100,
+"dur": 6,
+"atk": "ALL",
+"vt": null,
+"skill": "發現乖孩子！"
+}
+]
+}
+]
