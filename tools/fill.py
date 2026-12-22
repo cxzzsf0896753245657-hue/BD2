@@ -17,35 +17,6 @@ def intish(x):
     return int(x) if x == int(x) else x
 
 TGT = {'最前方': 'Front', '跳過': 'Skip', '自己': 'Self', '我方': 'All', '戰場': 'Field'}
-ST = {'HP': 'hp', 'ATK': 'atk', 'DEF': 'defP', 'ATK%': 'atkP', 'HP%': 'hpP', 'MATK': 'matk', 'MATK%': 'matkP',
-      'CR': 'cr', 'CDMG': 'cd', 'ADMG': 'el', 'MDEF': 'mresP', 'DEF%': 'defP', 'MDEF%': 'mresP'}
-TREE = {'攻擊力': 'atk', '魔法力': 'matk', '生命力': 'hp', '防禦力': 'defP', '魔法抵抗': 'mresP', '致命率': 'cr', '致命傷害': 'cd'}
-
-def stats_of(lst):
-    o = {}
-    for x in lst or []:
-        k = ST.get(x['key'])
-        v = num(str(x['value']).rstrip('%'))
-        if k and v is not None: o[k] = round(o.get(k, 0) + v, 2)
-    return o
-
-def tree_of(det):
-    """潛能樹 A～E 的能力值節點"""
-    o = {}
-    for key in 'ABCDE':
-        d = (det or {}).get(key)
-        if not d: continue
-        m = re.search(r'([\d.]+)(%?)', d['value'])
-        if not m: continue
-        t = d['title']
-        if t.endswith('屬性傷害'): k = 'el'
-        else:
-            k = TREE.get(t)
-            if not k: print('  unknown tree stat', t); continue
-            if k in ('atk', 'matk', 'hp') and m.group(2): k += 'P'
-        o[k] = round(o.get(k, 0) + float(m.group(1)), 2)
-    return o
-
 def lv_values(s):
     out = []
     for L in s['level']:
@@ -60,9 +31,7 @@ def dmg_key(s, pct):
     return None
 
 RANGE_ZH = '攻擊範圍變更'
-ZH = {'atk': '攻擊', 'atkP': '攻擊', 'matk': '魔攻', 'matkP': '魔攻', 'hp': '生命', 'hpP': '生命', 'defP': '防禦', 'mresP': '魔防', 'cr': '暴擊率', 'cd': '暴擊傷害', 'el': '屬性傷害'}
-PCT = {'atkP', 'matkP', 'hpP', 'defP', 'mresP', 'cr', 'cd', 'el'}
-report = {'pct': [], 'tgt': 0, 'cd': 0, 'sp': 0, 'pots': 0, 'stats': [], 'hits': []}
+report = {'pct': [], 'tgt': 0, 'cd': 0, 'sp': 0, 'stats': [], 'hits': []}
 
 def fill(c, s):
     ch = SCH[s['costumeId']]
@@ -74,10 +43,8 @@ def fill(c, s):
     if c['sp'] is None: report['sp'] += 1
     if c['cd'] is None: report['cd'] += 1
     c['sp'], c['cd'] = c['spLv'][5], c['cdLv'][5]
-    c['spOpts'], c['spInferred'] = [], False
     if not c.get('tgt'):
         c['tgt'] = TGT.get(s['target']); report['tgt'] += 1
-    c['chain'] = int(num(s['chain']) or 0)
     # 傷害倍率對到哪個 VALUE
     top = lvv[5]
     pk = None
@@ -124,14 +91,7 @@ def fill(c, s):
             pots.append({'k': 'none', 'v': None, 't': RANGE_ZH})
         else:
             pots.append({'k': 'none', 'v': None, 't': '追加效果：' + t if p['type'] == 'Plus' else t})
-    tree = tree_of((s.get('potential') or {}).get('details'))
-    if tree:
-        pots.append({'k': 'tree', 'v': None, 'st': tree, 't': '潛能能力值：' + '、'.join(f"{ZH[k]} +{intish(v)}{'%' if k in PCT else ''}" for k, v in tree.items())})
-    if not c['pots'] or all(p.get('est') for p in c['pots']): report['pots'] += 1
     c['pots'] = pots
-    c['bond'] = stats_of(s['bondingStat'])
-    c['perm'] = stats_of(s['permanentStats'])
-    c['bondExact'] = True
     # 服裝基礎數值 = 角色滿級數值
     ml = ch['maxlevel']; mag = c['dt'] == 'Magic'
     want = {'hp': int(num(ml['hp'])), ('matk' if mag else 'atk'): int(num(ml['atk'])), 'cr': int(num(ml['cr'])), 'cdmg': int(num(ml['cdmg'])),
@@ -140,8 +100,10 @@ def fill(c, s):
         if c['stats'].get(k) != v:
             report['stats'].append((c['id'], k, c['stats'].get(k), v)); c['stats'][k] = v
     c['bursts'] = [{'lv': b['level'], 'sp': b.get('spCost'), 't': b['value'], 'add': [[x['target'], x['value']] for x in (b.get('switches') or [])]} for b in (s.get('burst') or [])]
-    c['missing'] = [m for m, bad in [('傷害倍率', c['pct'] is None and c['role'] == 'attacker' and c['id'] != 'rou-white-cat'), ('目標', not c['tgt'])] if bad]
-    if c['id'] == 'rou-white-cat': c['notes'] = '主要傷害是擊退後撞到其他敵人的撞擊傷害（被推開目標最大生命力的 %），首領戰沒有其他敵人可撞，所以不計；出血另計。'
+    c['missing'] = [m for m, bad in [('傷害倍率', c['pct'] is None and c['role'] == 'attacker' and not any(e.get('k') == 'dmg' for e in c.get('ef') or [])),
+                                     ('目標', not c['tgt']), ('自動建立，定位與目標待人工確認', c.get('auto'))] if bad]
+    # 網站不再使用的舊欄位
+    for k in ('notes', 'text', 'pot', 'bondExact', 'chain', 'spOpts', 'spInferred', 'bond', 'perm'): c.pop(k, None)
     c['src'] = 'https://browndust2-db.souseha.com/tw/characters/' + s['characterId'] + ('' if s['costumeCode'] == ch['originalCostumeCode'] else f"?costume={s['costumeCode']}")
     c['skillTw'] = ''.join(s['skill'])
 

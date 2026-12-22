@@ -4,6 +4,9 @@
 
 網站是純靜態頁面（`index.html`、`app.js`、`engine.js`、`data/`、`img/`），用 GitHub Pages 發布。
 
+- `engine.js`：逐回合戰鬥模擬（照 BD2DB 戰鬥模型），所有名次都以它為準
+- `app.js`：介面、服裝能力值計算、隊伍搜尋（候選用逐回合模擬排名；組合用簡化公式窮舉＋逐回合模擬集束搜尋）
+
 ## 自動更新
 
 `.github/workflows/update-data.yml` 每天台灣時間 04:17 執行 `tools/update.sh`：
@@ -11,7 +14,8 @@
 1. `fetch.py`：從 BD2DB 首頁找到目前的資料模組，下載後用 `extract.cjs` **只解析語法樹、不執行**，整理到 `raw/`（不進 git）
 2. `newcos.py`：BD2DB 有、網站還沒有的服裝會自動建立，並下載頭像（新角色也會建立刻印／覺醒資料）
 3. `fill.py`、`tree.py`、`fill2.py`：各等級技能數值、SP、冷卻、技能潛能、爆發、釋放潛力、戰鬥效果模型、裝備、首領範本
-4. 從 BD2 Tactical Compendium 下載裝備預設，`recgear.py` 產生每套服裝的推薦配裝
+   - 也包含召喚物（各等級數值）與公會盟友蘭斯洛特（`data/helpers.json`）
+4. 從 BD2 Tactical Compendium 下載裝備預設，`recgear.py` 產生每套服裝的推薦配裝（配裝本體去重後放在 `data/rec.json`，服裝只存代號）
 5. `meta.py`：資料有變化才更新 `data/meta.json` 的日期
 
 資料有變化才會提交，並直接重新部署網站。也可以在 Actions 頁面手動執行「更新資料」。
@@ -30,7 +34,7 @@ python3 -m http.server -d .   # 然後開 http://localhost:8000
 
 ### 自動建立的新服裝
 
-數值、技能潛能、爆發、戰鬥效果都直接來自 BD2DB，可以馬上參與計算；但「定位」（輸出／輔助）與目標是程式判斷，英文技能說明（`text`）是空的，資料裡標了 `"auto": true`，有空時可以人工檢查。
+數值、技能潛能、爆發、戰鬥效果都直接來自 BD2DB，可以馬上參與計算；但「定位」（輸出／輔助）與目標是程式判斷，英文技能說明（`text`）是空的，資料裡標了 `"auto": true`，資料表的「缺漏」欄也會標示，有空時可以人工檢查。
 
 ## 資料來源與授權
 

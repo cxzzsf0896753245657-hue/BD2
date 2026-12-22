@@ -18,7 +18,6 @@ const SIM = (() => {
 
   // 死亡時間：第 11 回合起每 2 回合雙方各加一層（攻擊 +100%、防禦 −100%、增傷 +50%）
   const deathK = t => t >= 11 ? Math.floor((t - 11) / 2) + 1 : 0;
-  const deals = (c, cfg) => (c.ef || []).some(e => e.k === 'dmg') && (!cfg.only || c.dt === cfg.only);
   function atkMatch(modAtk, dt){ return !modAtk || modAtk === 'ALL' || (modAtk === 'MATK') === (dt === 'Magic') }
 
   // 首領狀態（使用者勾選的首領技能效果）→ 開場就套用
@@ -325,5 +324,5 @@ const SIM = (() => {
     if(!detail) return total;
     return {total, per, log, spUsed, spGain, seq:order.map(i => team[i]), maxOne, helper:H ? per[hi].dmg + per[hi].dot : 0, helperActs:per[hi].acts};
   }
-  return {simulate, bossStates};
+  return {simulate};
 })();

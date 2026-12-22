@@ -111,6 +111,7 @@ def build(cs, der, enemy, ex):
             if exi and exi['slot'] == SLOT[s]: exi['subs'] = [KEY[k]] * 3
     return out, exi, [KEY[k] for k in subs]
 
+for c in C: c.pop('rec', None)  # 每次重算，Compendium 拿掉的服裝也不留舊推薦
 n = 0
 for cs in SUM:
     c = ours.get(norm(cs['name'])) or ours_id.get(norm(cs['id']))
@@ -136,9 +137,31 @@ for cs in SUM:
     c['rec'] = recs
     n += 1
 
+# 推薦配裝去重：很多服裝的配裝一模一樣，配裝本體與分類說明放進 data/rec.json，服裝只存代號
+import hashlib
+BUILDS, EXS, ARCH = {}, {}, {}
+def key_of(table, obj, prefix):
+    k = prefix + hashlib.sha1(json.dumps(obj, sort_keys=True, ensure_ascii=False).encode()).hexdigest()[:8]
+    table[k] = obj; return k
+full = {}
+for c in C:
+    if 'rec' not in c: continue
+    full[c['id']] = c['rec']
+    out = []
+    for r in c['rec']:
+        ARCH[r['a']] = {'label': LABEL.get(r['a'], r['a']), 'badge': r['badge'], 'notes': r['notes']}
+        x = {'a': r['a']}
+        if r['label'] != ARCH[r['a']]['label']: x['label'] = r['label']
+        if r.get('reason'): x['reason'] = r['reason']
+        if r.get('b'): x['b'] = key_of(BUILDS, r['b'], 'b')
+        if r.get('ex'): x['ex'] = key_of(EXS, r['ex'], 'x')
+        out.append(x)
+    c['rec'] = out
+save_json(os.path.join(ROOT, 'data', 'rec.json'), {'arch': ARCH, 'builds': BUILDS, 'ex': EXS})
+
 # 物品名稱確認：推薦裡的裝備 id 都要在 gear.json 裡
 ids = {x['id'] for x in G['items']}
-bad = sorted({v['id'] for c in C for r in c.get('rec', []) for b in (r.get('b') or {}).values() for v in b.values() if v['id'] not in ids}
-             | {e['id'] for c in C for r in c.get('rec', []) for e in (r.get('ex') or {}).values() if e['id'] not in ids})
+bad = sorted({v['id'] for b in BUILDS.values() for g in b.values() for v in g.values() if v['id'] not in ids}
+             | {e['id'] for x in EXS.values() for e in x.values() if e['id'] not in ids})
 save_json(os.path.join(ROOT, 'data', 'costumes.json'), C)
-print(f'recgear: {n} 套服裝有推薦配裝；不在裝備資料裡的 id：{bad}')
+print(f'recgear: {n} 套服裝有推薦配裝，{len(BUILDS)} 種配裝、{len(EXS)} 種專屬裝備組合；不在裝備資料裡的 id：{bad}')

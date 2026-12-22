@@ -1,14 +1,6 @@
 {
 const EL = {Fire:'火', Water:'水', Wind:'風', Light:'光', Dark:'暗', None:'無'};
 const ROLE = {attacker:'輸出', buffer:'增益', debuffer:'減益', healer:'治療', tank:'坦克', summoner:'召喚', utility:'輔助'};
-const STAT = {'ATK%':'攻擊%', 'MATK%':'魔攻%', 'ATK%/MATK%':'攻擊/魔攻%', 'CritRate%':'暴擊率', 'CritDmg%':'暴擊傷害', 'DmgUp%':'增傷', 'PropDmg%':'屬性傷害',
-  'ChainDmg%':'連鎖增傷', 'ChainAdd':'連鎖強化', 'Vuln%':'易傷', 'DEFdown%':'減防', 'MRESdown%':'減魔防', 'SP':'回 SP', 'SPcostReduce':'SP 消耗減少'};
-// 計算依據裡「未計入」清單用的中文名稱
-const FX_ZH = {...STAT, ConditionalDmg:'條件成立時的高倍率', DmgPctIfDot:'敵人有持續傷害時的高倍率', 'DmgPerTarget%':'依目標數增傷', BonusDmgPerDebuff:'依敵人減益數追加傷害',
-  PureDmg:'條件成立時改為純粹傷害', Dot:'持續傷害', 'DotDmgUp%':'持續傷害增加', CollisionDmg:'碰撞傷害', DmgPerBuff:'依增益數追加傷害', EnergyGuardDmg:'能量護盾傷害',
-  'BasicAtkDmgUp%':'普攻增傷', Summon:'召喚', ConcentratedFire:'集火', 'ATKdown%':'降低敵人攻擊', 'MATKdown%':'降低敵人魔攻', Heal:'治療', Shield:'護盾', Barrier:'屏障'};
-// 會影響傷害、但目前估算沒有算進去的效果
-const DMG_UNCOUNTED = new Set(['DmgPerTarget%', 'BonusDmgPerDebuff', 'PureDmg', 'Dot', 'DotDmgUp%', 'CollisionDmg', 'DmgPerBuff', 'EnergyGuardDmg', 'BasicAtkDmgUp%']);
 const TGT = {Front:'前排', Skip:'跳躍', Self:'自身', All:'全體', Vault:'後排', Field:'全場'};
 const SCALE = {HP:'依生命', enemyHP:'依敵人生命', fixed:'固定傷害', damageReceived:'依承受傷害'};
 const BEATS = {Fire:'Wind', Wind:'Water', Water:'Fire', Light:'Dark', Dark:'Light'};
@@ -24,17 +16,17 @@ const elRank = e => { const i = EL_ORDER.indexOf(e); return i < 0 ? 9 : i };
 const byElName = (a, b) => elRank(a.el) - elRank(b.el) || coll.compare(a.zch || a.ch, b.zch || b.ch) || coll.compare(a.zco || a.co, b.zco || b.co);
 const av = (c, cls = '') => c.img ? `<img class="av ${cls}" src="${esc(c.img)}" alt="" loading="lazy" title="${esc(nameOf(c))}">` : `<span class="av ${cls}" title="沒有頭像"></span>`;
 
-let C = [], B = [], M = {}, CH = {}, byId = {};
+let C = [], B = [], M = {}, CH = {}, byId = {}, REC = {arch:{}, builds:{}, ex:{}};
 const store = {get(k, d){try{const v = localStorage.getItem('bd2t.'+k); return v ? JSON.parse(v) : d}catch{return d}},
   set(k, v){try{localStorage.setItem('bd2t.'+k, JSON.stringify(v))}catch{}}};
 let owned = new Set(store.get('owned', []));
-/* 強化等級與潛能：build.co[服裝 id] = {lv, p:[三個技能潛能]}，build.ch[角色] = {eng, awk, perm, bond} */
+/* 強化等級與潛能：build.co[服裝 id] = {lv, bu, p:[技能潛能開關]}，build.ch[角色] = {eng, awk}（刻印、覺醒） */
 let build = store.get('build', {co:{}, ch:{}}); build.co ||= {}; build.ch ||= {};
 /* build.lv[角色] = 等級（預設 100）；build.gear[角色] = 五件裝備；build.tree[服裝 id] = 潛力樹各節點開啟數 */
 build.lv ||= {}; build.gear ||= {}; build.tree ||= {};
 const saveBuild = () => store.set('build', build);
 const coB = c => build.co[c.id] || {lv:5, p:[true, true, true, true]};
-const chB = c => build.ch[c.ch] || {eng:false, awk:false, perm:false, bond:false};
+const chB = c => build.ch[c.ch] || {eng:false, awk:false};
 const CH_PARTS = [['eng', '刻印'], ['awk', '覺醒']];
 let G = {items:[], main:{}, sub:{}, extra:{}, refine:{}, subKeys:{}}, BS = [], HELP = {};
 const SLOTS = ['Weapon', 'Armor', 'Helmet', 'Jewelry', 'Gloves'];
@@ -108,39 +100,32 @@ function permStats(ch, cfg){
   for(const c of C) if(c.ch === ch && (cfg.all || owned.has(c.id) || !owned.size)) for(const [k, v] of Object.entries(treeStats(c, true))) o[k] = (o[k] || 0) + v;
   return o;
 }
-// +0～+5 技能倍率：以 +5 為 1。依 BD2DB 兩套服裝的實測值推得（+3 只降 SP，傷害與 +2 相同）
-const DMG_LV = [0.46, 0.62, 0.755, 0.755, 0.89, 1];
-// 沒有各等級資料時才用的備用比例（目前每套服裝都有 BD2DB 各等級數值）
-const FX_LV = [0.6, 0.7, 0.8, 0.8, 0.9, 1];
-const STAT_ZH = {atk:'攻擊', atkP:'攻擊', matk:'魔攻', matkP:'魔攻', hp:'生命', hpP:'生命', def:'防禦', defP:'防禦', mres:'魔防', mresP:'魔防', cr:'暴擊率', cd:'暴擊傷害'};
+const STAT_ZH = {atk:'攻擊', atkP:'攻擊', matk:'魔攻', matkP:'魔攻', hp:'生命', hpP:'生命', def:'防禦', defP:'防禦', mres:'魔防', mresP:'魔防', cr:'致命率', cd:'致命傷害'};
 function statText(o, el){
   return Object.entries(o || {}).map(([k, v]) => k === 'el' ? `${EL[el] || ''}屬性傷害 +${v}%` : `${STAT_ZH[k] || k} +${v}${/P$/.test(k) || k === 'cr' || k === 'cd' ? '%' : ''}`).join('、');
 }
-const potShort = p => p.s ? p.s : p.k === 'tree' ? '能力值' : p.k === 'dmg' ? `傷害+${p.v}` : p.k === 'pctAdd' ? `倍率+${p.v}` : p.k === 'ratio' ? '倍率↑' : p.k === 'sp' ? `SP-${p.v}` : p.k === 'cd' ? `冷卻-${p.v}` : p.k === 'cond' ? `條件+${p.v}` : p.t.replace(/[（(].*$/, '').replace(/ ?\+.*$/, '').slice(0, 4);
+const potShort = p => p.s ? p.s : p.k === 'sp' ? `SP-${p.v}` : p.k === 'cd' ? `冷卻-${p.v}` : p.t.replace(/[（(].*$/, '').replace(/ ?\+.*$/, '').slice(0, 4);
 // 依強化等級與潛能算出這套服裝實際上場的數值
 function derive(c, cfg){
   const b = coB(c), lv = Math.max(0, Math.min(5, +b.lv || 0));
   const on = (c.pots || []).map((p, i) => b.p[i] !== false ? p : null).filter(Boolean);
   const chs = chB(c), cp = CH[c.ch] || {};
-  // 羈絆潛能用這套服裝自己的數值；其他角色潛能（刻印、覺醒、常駐）是角色共用的
-  const part = k => k === 'bond' && c.bond ? c.bond : cp[k];
-  const bondT = treeStats(c, false), permT = permStats(c.ch, cfg), gear = gearStats(c.ch, cfg);
-  const sum = k => CH_PARTS.reduce((s, [pt]) => s + (chs[pt] && part(pt) ? (part(pt)[k] || 0) : 0), 0) + (bondT[k] || 0) + (permT[k] || 0) + (gear[k] || 0);
+  // 刻印、覺醒是角色共用的；潛力樹分成這套服裝自己的節點與角色共同節點
+  const ownT = treeStats(c, false), permT = permStats(c.ch, cfg), gear = gearStats(c.ch, cfg);
+  const sum = k => CH_PARTS.reduce((s, [pt]) => s + (chs[pt] && cp[pt] ? (cp[pt][k] || 0) : 0), 0) + (ownT[k] || 0) + (permT[k] || 0) + (gear[k] || 0);
   const mag = c.dt === 'Magic';
   const lvScale = lvOf(c.ch) / 100;
   const base = ((c.stats && (mag ? c.stats.matk : c.stats.atk)) || 0) * lvScale;
   const atk = (base + sum(mag ? 'matk' : 'atk')) * (1 + sum(mag ? 'matkP' : 'atkP') / 100);
   const hp = ((c.stats?.hp || 0) * lvScale + sum('hp')) * (1 + sum('hpP') / 100);
   // 這個強化等級的技能數值（BD2DB 各等級實際數值），再加上開啟的技能潛能
-  const vals = c.lvv ? {...c.lvv[lv]} : null;
-  if(vals) for(const p of on) if(p.k === 'val') for(const [k, v] of p.add) vals[k] = (vals[k] || 0) + v;
-  const fx = c.fx.map(f => f.v == null ? f
-    : vals && f.vk && vals[f.vk] != null ? {...f, v: vals[f.vk]}
-    : vals || lv === 5 || /^SP|ChainAdd/.test(f.stat) ? f : {...f, v: Math.round(f.v * FX_LV[lv] * 10) / 10});
+  const vals = {...c.lvv[lv]};
+  for(const p of on) if(p.k === 'val') for(const [k, v] of p.add) vals[k] = (vals[k] || 0) + v;
+  // 舊格式的效果（fx）只用在快速估算：數值換成這個等級的實際數值
+  const fx = c.fx.map(f => f.v != null && f.vk && vals[f.vk] != null ? {...f, v: vals[f.vk]} : f);
   let pct = c.pct, pctNote = '';
   if(pct != null){
-    if(vals){ if(c.pk && vals[c.pk] != null) pct = vals[c.pk] }
-    else { pct = pct * DMG_LV[lv]; for(const p of on){ if(p.k === 'dmg' || p.k === 'pctAdd' || (p.k === 'cond' && cfg.cond)) pct += p.v } for(const p of on){ if(p.k === 'ratio') pct *= p.v } }
+    if(c.pk && vals[c.pk] != null) pct = vals[c.pk];
     // 首領戰只有一個敵人，就是「主要目標」：有主要目標倍率的技能一律用那個倍率
     const mt = Math.max(0, ...fx.filter(f => (f.stat === 'MainTargetDmgPct' || f.stat === 'MainTargetDmg') && f.v != null).map(f => f.v));
     if(mt > pct){ pct = mt; pctNote = '主要目標倍率' }
@@ -149,21 +134,20 @@ function derive(c, cfg){
     if(cv > pct){ pct = cv; pctNote = '條件成立時的倍率' }
     pct = Math.round(pct * 10) / 10;
   }
-  let sp = c.sp, spEst = c.sp == null || c.spInferred;
-  if(c.spLv){ sp = Math.max(0, c.spLv[lv] - on.filter(p => p.k === 'sp').reduce((s, p) => s + p.v, 0)); spEst = false }
-  const cd0 = c.cdLv ? c.cdLv[lv] : c.cd;
+  const sp = Math.max(0, c.spLv[lv] - on.filter(p => p.k === 'sp').reduce((s, p) => s + p.v, 0));
+  const cd0 = c.cdLv[lv];
   const cd = cd0 == null ? null : Math.max(0, cd0 - on.filter(p => p.k === 'cd').reduce((s, p) => s + p.v, 0));
   // 爆發：設定的階段（沒設定過、又不是自己的服裝時用最高階段）；每一階段把數值加上去
   const own = owned.has(c.id);
   const bu = !cfg.burst ? 0 : Math.min((c.bursts || []).length, b.bu != null ? +b.bu : (own ? 0 : (c.bursts || []).length));
   const valsB = [];
-  if(vals){ let cur = {...vals}; valsB.push(cur); for(let k = 0; k < bu; k++){ cur = {...cur}; for(const [kk, v] of c.bursts[k].add) cur[kk] = (cur[kk] || 0) + v; valsB.push(cur) } }
+  { let cur = {...vals}; valsB.push(cur); for(let k = 0; k < bu; k++){ cur = {...cur}; for(const [kk, v] of c.bursts[k].add) cur[kk] = (cur[kk] || 0) + v; valsB.push(cur) } }
   const plusPot = on.some(p => /^追加效果/.test(p.t || ''));
   const dealer = (c.ef || []).some(e => e.k === 'dmg');
   const regen = (c.ef || []).some(e => e.k === 'sp');
-  return {...c, pct, sp, spOpts:null, spInferred:spEst, cd, fx, lv, _base:c, _atk:atk, _hp:hp,
-    _cr:(c.stats?.cr || 0) + sum('cr'), _cd:(c.stats?.cdmg || 0) + sum('cd'), _cdmg:(c.stats?.cdmg || 0) + sum('cd'), _prop:sum('el'), _admg:sum('el'),
-    _pots:on, _pctNote:pctNote, _valsB:valsB.length ? valsB : [{}], _burstMax:bu, _plusPot:plusPot, _ord:regen && !dealer ? 0 : dealer ? 2 : 1, _gear:gear, _lvScale:lvScale};
+  return {...c, pct, sp, cd, fx, lv, _base:c, _atk:atk, _hp:hp,
+    _cr:(c.stats?.cr || 0) + sum('cr'), _cdmg:(c.stats?.cdmg || 0) + sum('cd'), _admg:sum('el'),
+    _pots:on, _pctNote:pctNote, _valsB:valsB, _burstMax:bu, _plusPot:plusPot, _ord:regen && !dealer ? 0 : dealer ? 2 : 1, _gear:gear, _lvScale:lvScale};
 }
 
 const SETTINGS = ['mode','boss','ev','tower','gboss','cuEl','aSize','sAll','sBorrow','sCond','sBurst','sTurns','sGearDef','sWp','sLance','sLanceT','sSpAuto','sSP','sRec','sMax','sSize','sDef','sAdvP','sDis'];
@@ -200,19 +184,15 @@ const guildName = (g, i) => g.zh && !/簡中|未確認/.test(g.zh) ? g.zh : `${g
 const reqText = req => Object.entries(req).map(([e, n]) => `${EL[e]}屬性至少 ${n} 名`).join('、');
 
 /* ---------- 計算引擎 ---------- */
-function elemMult(atkEl, defEl, cfg){
-  if(!defEl || defEl === 'None') return 1;
-  if(BEATS[atkEl] === defEl) return cfg.adv;
-  if(BEATS[defEl] === atkEl) return cfg.dis;
-  return 1;
+// 屬性：優勢時 ×(1＋(50%＋屬性傷害)/100)，劣勢 ×0.75，其他不變；沒有優勢時再乘首領的屬性抗性（和 engine.js 相同）
+function elemMult(c, cfg, extra = 0){
+  const e = cfg.enemy;
+  if(!e || e === 'None') return 1;
+  if(BEATS[c.el] === e) return 1 + (cfg.advP + (c._admg || 0) + extra) / 100;
+  return (BEATS[e] === c.el ? cfg.dis : 1) * (1 - (cfg.res || 0) / 100);
 }
 function usable(f, cfg){return f.v != null && (!f.cond || cfg.cond)}
-function spCost(c, cfg){
-  if(cfg.spInf) return 0;
-  if(c.sp != null) return c.sp;
-  if(c.spOpts && c.spOpts.length) return Math.min(...c.spOpts);
-  return cfg.defSp;
-}
+const spCost = (c, cfg) => cfg.spInf ? 0 : c.sp;
 function hasDmg(c){return c.pct != null && c.pct > 0 && ['ATK','MATK','HP','enemyHP','fixed'].includes(c.scale || (c.dt === 'Magic' ? 'MATK' : 'ATK'))}
 function deals(c, cfg){return hasDmg(c) && (!cfg.only || c.dt === cfg.only)}
 function supportValue(c, cfg){
@@ -231,20 +211,19 @@ function order(team, cfg){
   const atk = team.filter(c => deals(c, cfg)).sort((a, b) => (a._solo || 0) - (b._solo || 0));
   return [...sup, ...atk];
 }
-function evaluate(team, cfg, detail){
+// 快速估算（只跑一輪、用舊格式效果）：只拿來在窮舉組合時篩選，最後名次一律用 engine.js 逐回合模擬
+function evaluate(team, cfg){
   const seq = order(team, cfg);
   const st = {ATK:0, MATK:0, cr:0, cd:0, up:0, prop:0, chainDmg:0, chainAdd:0, spRed:0, vuln:{general:0, physical:0, magic:0}, vprop:{}, defDown:0, mresDown:0, chains:0};
-  let sp = cfg.sp, total = 0, spUsed = 0, spGain = 0, maxOne = 0;
-  const rows = [], skipped = [], uncounted = [];
+  let sp = cfg.sp, total = 0;
   for(const c of seq){
     const cost = Math.max(0, spCost(c, cfg) - st.spRed);
     if(cost > sp) return null;
-    sp -= cost; spUsed += cost;
+    sp -= cost;
     const self = {ATK:0, MATK:0, cr:0, cd:0, up:0, prop:0, chainDmg:0, chainAdd:0};
     for(const f of c.fx){
       if(f.v == null) continue;
-      if(detail && DMG_UNCOUNTED.has(f.stat) && (!f.cond || cfg.cond)) uncounted.push(`${c.zch || c.ch}・${FX_ZH[f.stat] || f.stat}`);
-      if(f.cond && !cfg.cond){ if(detail && !/^MainTarget/.test(f.stat)) skipped.push(`${c.zch || c.ch}・${FX_ZH[f.stat] || f.stat} ${f.v}`); continue }
+      if(f.cond && !cfg.cond) continue;
       const tgt = f.scope === 'self' ? self : f.scope === 'team' ? st : null;
       if(!tgt) continue;
       switch(f.stat){
@@ -260,15 +239,15 @@ function evaluate(team, cfg, detail){
         case 'SPcostReduce': if(tgt === st && !cfg.spInf) st.spRed += f.v; break;
       }
     }
-    let dmg = 0, parts = null;
+    let dmg = 0;
     if(deals(c, cfg)){
       const scale = c.scale || (c.dt === 'Magic' ? 'MATK' : 'ATK');
       const fixed = c.kind === 'fixed' || c.kind === 'consumed' || scale === 'fixed';
       const pure = c.kind === 'pure';
-      const base = scale === 'HP' ? Math.min(c._hp ?? cfg.hp, 50000) : scale === 'enemyHP' ? 50000 : (c._atk ?? cfg.atk);
+      const base = scale === 'HP' ? Math.min(c._hp, 50000) : scale === 'enemyHP' ? 50000 : c._atk;
       const buf = (scale === 'ATK' || scale === 'MATK' || scale === 'fixed') ? (c.dt === 'Magic' ? st.MATK + self.MATK : st.ATK + self.ATK) : 0;
-      const cr = Math.min(100, (c._cr ?? cfg.cr) + st.cr + self.cr) / 100;
-      const crit = fixed ? 1 : 1 + cr * ((c._cd ?? cfg.cd) + st.cd + self.cd) / 100;
+      const crAll = c._cr > 0 ? c._cr + st.cr + self.cr : 0;
+      const crit = fixed ? 1 : 1 + Math.min(100, crAll) / 100 * (c._cdmg + st.cd + self.cd + 6 * Math.max(0, crAll - 100)) / 100;
       const hits = Math.max(1, c.hits || 1);
       const per = 1 + st.chainAdd + self.chainAdd;
       const step = 0.10 + (st.chainDmg + self.chainDmg) / 100;
@@ -277,14 +256,11 @@ function evaluate(team, cfg, detail){
       const vt = c.dt === 'Magic' ? 'magic' : 'physical';
       const vuln = fixed ? 0 : st.vuln.general + st.vuln[vt] + (st.vprop[c.el] || 0) + (st.vprop.any || 0);
       const up = 1 + (vuln + st.up + self.up) / 100;
-      const prop = 1 + (st.prop + self.prop + (c._prop || 0)) / 100;
-      const defv = c.dt === 'Magic' ? cfg.def - st.mresDown : cfg.def - st.defDown;
-      const def = (fixed || pure) ? 1 : 1 - Math.max(-100, Math.min(90, defv)) / 100;
-      const em = elemMult(c.el, cfg.enemy, cfg);
-      dmg = base * c.pct / 100 * (1 + buf / 100) * crit * chainSum * up * prop * def * em;
+      const defv = Math.min(90, cfg.def) - (c.dt === 'Magic' ? st.mresDown : st.defDown);
+      const def = (fixed || pure) ? 1 : Math.max(0.1, Math.min(1, 1 - defv / 100));
+      const em = elemMult(c, cfg, st.prop + self.prop);
+      dmg = base * c.pct / 100 * (1 + buf / 100) * crit * chainSum * up * def * em;
       st.chains = Math.min(100, st.chains + hits * per);
-      if(dmg > maxOne) maxOne = dmg;
-      if(detail) parts = {base, pct:c.pct, hits, buf, crit, chain: chainSum / hits, up, prop, def, em, fixed, scale};
     }
     for(const f of c.fx){
       if(!usable(f, cfg) || f.scope !== 'enemy') continue;
@@ -294,18 +270,17 @@ function evaluate(team, cfg, detail){
         if(m){ const e = m[1] ? m[1][0].toUpperCase() + m[1].slice(1).toLowerCase() : 'any'; st.vprop[e] = (st.vprop[e] || 0) + f.v }
         else if(sub.startsWith('phys')) st.vuln.physical += f.v;
         else if(sub.startsWith('mag')) st.vuln.magic += f.v;
-        else if(/dot|summon|bleed|burn|poison|barrier|guard|accel|augment/.test(sub)) { if(detail) skipped.push(`${c.zch || c.ch}・${sub} 易傷（本版不算）`) }
+        else if(/dot|summon|bleed|burn|poison|barrier|guard|accel|augment/.test(sub)) {}
         else st.vuln.general += f.v;
       }
       if(f.stat === 'DEFdown%') st.defDown += f.v;
       if(f.stat === 'MRESdown%') st.mresDown += f.v;
       if(f.stat === 'ChainDmg%') st.chainDmg += f.v;
     }
-    if(!cfg.spInf) for(const f of c.fx) if(usable(f, cfg) && f.scope === 'team' && f.stat === 'SP'){ sp += f.v; spGain += f.v }
+    if(!cfg.spInf) for(const f of c.fx) if(usable(f, cfg) && f.scope === 'team' && f.stat === 'SP') sp += f.v;
     total += dmg;
-    if(detail) rows.push({c, cost, dmg, parts});
   }
-  return detail ? {total, rows, spUsed, spGain, skipped, uncounted, seq, maxOne} : total;
+  return total;
 }
 function solve(cfg, pool){
   // 候選數依人數調整，讓組合數維持在幾十萬以內
@@ -436,14 +411,13 @@ function stageNow(){
       if(g.atkType){ const mg = /^(Magic|MATK)$/i.test(g.atkType); st.lines.push(`首領用${mg ? '魔法' : '物理'}攻擊。`); st.bossAtk = mg ? 'MATK' : 'ATK' }
       if(g.elementResistance && !st.tpl){ st.lines.push(`首領有 ${g.elementResistance}% 屬性抗性（遊戲資料）。`); st.res = g.elementResistance } }
     st.lines.push('7 人隊伍，計分＝每級 500＋回合獎勵（80 − 3×(回合−1)）＋支援獎勵（不借 4、借 1 名 3、借 2 名 0）。');
-    st.lines.push('排名看設定回合數內的總傷害；蘭斯洛特與首領 HP 沒有計算。');
+    st.lines.push('排名看設定回合數內的總傷害；首領 HP 沒有計算（打倒就結束的情況不會反映），蘭斯洛特要在下方選項開啟。');
   } else if(m === 'arena'){
     st.size = Math.max(3, Math.min(11, +s.aSize || 5)); st.spInf = true; st.sameCh = true; st.el = 'None';
     // 黃金競技場：不吃裝備、技能沒有冷卻、第 5 回合起死亡時間技能停用（只算前 4 回合）
     st.noGear = true; st.noCd = true; st.maxTurns = 4;
-    st.lines.push('競技場不吃裝備、技能沒有冷卻；第 5 回合起技能停用，最多算 4 回合。');
     st.name = '黃金競技場'; st.sub = '每週一季的自動 PvP';
-    st.lines.push('技能不耗 SP、沒有冷卻、裝備不生效，同角色不同服裝可同時上場；計算以無屬性、不受 SP 限制的首輪傷害排名。');
+    st.lines.push('技能不耗 SP、沒有冷卻、裝備不生效，同角色不同服裝可同時上場；第 5 回合起技能停用，所以最多算 4 回合，以無屬性計算。');
     st.lines.push('每季的 Cost 上限與服裝 Cost 表沒有公開資料，這裡沒有套用；結果只看輸出，沒有考慮生存與對手隊伍。');
   } else {
     st.name = '自訂敵人'; st.pickEl = true; st.el = s.cuEl; st.sub = '自己選敵人屬性';
@@ -456,7 +430,7 @@ function cfgNow(){
   const tsp = s.sSpAuto && st.tpl?.sp ? st.tpl.sp : null;
   const bossOn = bossPresets(st).filter(p => p.on);
   return {sp:tsp ? tsp.start : n('sSP'), spRec:tsp ? tsp.recover : n('sRec'), maxSp:tsp ? (tsp.maxSp || 0) : n('sMax'), size:st.size,
-    atk:0, hp:0, cr:0, cd:0, def: st.tower?.def ?? n('sDef'), adv:1 + n('sAdvP') / 100, advP:n('sAdvP'), dis:n('sDis'), defSp:4,
+    def: st.tower?.def ?? n('sDef'), advP:n('sAdvP'), dis:n('sDis'),
     turns:Math.max(1, Math.min(st.maxTurns || 20, n('sTurns') || 1)), burst:s.sBurst, gearDef:st.noGear ? 'none' : s.sGearDef, noGear:!!st.noGear, noCd:!!st.noCd, wp:st.tpl ? n('sWp') : 0, res:st.tpl?.res ?? st.res ?? 0, bossAtk:st.tpl?.atk || st.bossAtk, bossOn,
     helper:st.mode === 'guild' && n('sLance') > 0 && HELP.Lancelot ? {lv:n('sLance'), from:Math.max(1, n('sLanceT') || 1), data:HELP.Lancelot} : null,
     cond:s.sCond, all:s.sAll, enemy:st.el, req:st.req, only:st.only, spInf:!!st.spInf, sameCh:!!st.sameCh, borrow:!!st.borrow, mode:st.mode, st};
@@ -534,7 +508,7 @@ function run(){
     const t0 = performance.now();
     const {best, candCount, size, screened} = solve(cfg, pool);
     const ms = Math.round(performance.now() - t0);
-    $('resHead').innerHTML = `<span class="badge acc">${esc(MODE_NAME[cfg.mode])}</span><span class="badge">${esc(cfg.st.name)}</span><span class="badge">${size} 人</span><span>從 ${pool.length} 套中挑 ${candCount} 套候選，快速估算後取前 ${screened} 隊逐回合模擬 ${cfg.turns} 回合（${ms} 毫秒）</span>${note ? `<span class="warn-t">${esc(note)}</span>` : ''}`;
+    $('resHead').innerHTML = `<span class="badge acc">${esc(MODE_NAME[cfg.mode])}</span><span class="badge">${esc(cfg.st.name)}</span><span class="badge">${size} 人</span><span>從 ${pool.length} 套中挑 ${candCount} 套候選，窮舉＋集束搜尋得到 ${screened} 隊，逐回合模擬 ${cfg.turns} 回合排名（${ms} 毫秒）</span>${note ? `<span class="warn-t">${esc(note)}</span>` : ''}`;
     if(!best.length){
       $('results').innerHTML = `<div class="card empty" style="grid-column:1/-1">${cfg.req ? `你的服裝湊不出「${esc(reqText(cfg.req))}」的隊伍，可以勾選「不限擁有」看看。` : `在起始 SP ${cfg.sp} 的限制下找不到可行的隊伍，試著提高起始 SP 或減少人數。`}</div>`;
       return;
@@ -585,10 +559,25 @@ function teamCard(rank, team, cfg, top){
   ${mem.join('')}
   <details><summary>計算依據（出手順序 1→${r.seq.length}，逐回合）</summary><ul class="why">${lines.join('')}${notes.join('')}</ul></details></div>`;
 }
+// 沒造成傷害的隊員：列出它給隊伍或首領的效果（跟逐回合模擬用同一份 BD2DB 戰鬥模型）
+const EF_ZH = {'ATK%':'攻擊', 'MATK%':'魔攻', CR:'致命率', CDMG:'致命傷害', ADMG:'屬性傷害', ChainDMG:'連鎖傷害', 'stat:DEF':'防禦', 'stat:MDEF':'魔防'};
 function supportLine(c, cfg){
-  if(hasDmg(c) && !deals(c, cfg)) return `${c.dt === 'Magic' ? '魔法' : '物理'}傷害在這裡無效，只算輔助效果`;
-  const bits = c.fx.filter(f => usable(f, cfg) && (f.scope === 'team' || f.scope === 'enemy') && STAT[f.stat] && !(cfg.spInf && /^SP/.test(f.stat))).map(f => `${f.scope === 'enemy' ? '敵' : '隊'}${STAT[f.stat]} ${f.v}${/%/.test(f.stat) ? '%' : ''}`);
-  return bits.length ? bits.join('・') : '估算中沒有直接加成（可能是治療、護盾或有條件的效果）';
+  if((c.ef || []).some(e => e.k === 'dmg') && cfg.only && c.dt !== cfg.only) return `${c.dt === 'Magic' ? '魔法' : '物理'}傷害在這裡無效，只算輔助效果`;
+  const vals = c._valsB?.[c._bl || 0] || {};
+  const v = r => typeof r === 'string' ? vals[r] : r;
+  const bits = [];
+  for(const e of c.ef || []){
+    if(e.cond && !cfg.cond && !['plusIsOpend'].includes(e.cond.t)) continue;
+    const n = v(e.v ?? e.base);
+    if(e.k === 'sp' && !cfg.spInf && n && e.op !== 'minus') bits.push(`回 SP ${n}`);
+    if(e.k !== 'mod' || !n) continue;
+    const enemy = e.tgt === 'enemy' || e.side === 'enemy';
+    const lab = e.b === 'DMG' ? (enemy || e.role === 'take' ? '易傷' : '增傷') : EF_ZH[e.b];
+    if(!lab || (!enemy && e.tgt !== 'team' && e.tgt !== 'next')) continue;
+    bits.push(`${enemy ? '敵' : e.tgt === 'next' ? '下一位' : '隊'}${lab}${/^stat:/.test(e.b) ? ' −' : ' +'}${Math.abs(n)}%`);
+  }
+  if((c.summons || []).length) bits.push(`召喚${c.summons.map(x => x.n).join('、')}`);
+  return bits.length ? [...new Set(bits)].join('・') : '沒有直接影響傷害的效果（治療、護盾、嘲諷等）';
 }
 
 /* ---------- 我的服裝 ---------- */
@@ -727,8 +716,8 @@ function renderModeDocs(){
   ];
   const m = M.castle, g = M.guild, a = M.arena;
   if(m) out.push(card('惡魔城', `<p>${esc(noEn(m.summary_zh))}</p><p>做法：傲慢之塔 1～6 樓會強制符合屬性人數條件，並顯示最高單人傷害；憤怒之塔只算魔法輸出，嫉妒之塔只算物理輸出；慾望之塔自選敵人屬性。救贖之塔是隨機輪抽，沒有做。</p><p class="muted">除了傲慢之塔，其他繁中塔名是依英文推測。</p>${ul(m.gaps?.slice(0, 3))}`, m.sources));
-  if(g) out.push(card('公會聯合戰', `<p>${esc(g.summary_zh)}</p><p>做法：7 人隊伍、可借 2 名未擁有的服裝，依首領屬性排首回合傷害。蘭斯洛特、弱點部位、首領 HP 與多回合輸出都還沒算。首領清單只收錄部分賽季，年份與繁中名稱多半不完整。</p>${ul(g.gaps?.slice(0, 3))}`, g.sources));
-  if(a) out.push(card('黃金競技場', `<p>${esc(a.summary_zh)}</p><p>做法：因為技能不耗 SP、沒有冷卻，以不受 SP 限制、無屬性的首輪傷害排名，同角色不同服裝可同時上場。每季的 Cost 上限、服裝 Cost 表、祝福與禁用服裝沒有公開資料，沒有套用；PvP 勝負也取決於對手，結果只能當參考。</p>${ul(a.gaps?.slice(0, 3))}`, a.sources));
+  if(g) out.push(card('公會聯合戰', `<p>${esc(g.summary_zh)}</p><p>做法：7 人隊伍、可借 2 名未擁有的服裝，依首領屬性逐回合模擬設定的回合數；有 BD2DB 首領資料的首領會套用屬性抗性、弱點與首領技能，可選擇計入盟友蘭斯洛特。首領 HP 沒有計算。首領清單只收錄部分賽季，年份與繁中名稱多半不完整。</p>${ul(g.gaps?.slice(0, 3))}`, g.sources));
+  if(a) out.push(card('黃金競技場', `<p>${esc(a.summary_zh)}</p><p>做法：技能不耗 SP、沒有冷卻、不吃裝備，第 5 回合起技能停用，所以以無屬性、最多 4 回合的傷害排名，同角色不同服裝可同時上場。每季的 Cost 上限、服裝 Cost 表、祝福與禁用服裝沒有公開資料，沒有套用；PvP 勝負也取決於對手，結果只能當參考。</p>${ul(a.gaps?.slice(0, 3))}`, a.sources));
   out.push(card('自訂', '<p>自己選敵人屬性，其餘照「計算假設」。適合活動一般關卡或還沒收錄的首領。</p>'));
   $('modeDocs').innerHTML = out.join('');
 }
@@ -763,9 +752,11 @@ function route(){
 
 async function boot(){
   try{
-    const [c, b, m, h, g, bs] = await Promise.all(['costumes', 'bosses', 'modes', 'characters', 'gear', 'bossSkills'].map(n => fetch(`data/${n}.json`).then(r => r.json())));
-    G = g; BS = bs;
-    HELP = await fetch('data/helpers.json').then(r => r.ok ? r.json() : {}).catch(() => ({}));
+    const opt = n => fetch(`data/${n}.json`).then(r => r.ok ? r.json() : null).catch(() => null);
+    const [c, b, m, h, g, bs, hp, rc] = await Promise.all([...['costumes', 'bosses', 'modes', 'characters', 'gear', 'bossSkills'].map(n => fetch(`data/${n}.json`).then(r => r.json())), opt('helpers'), opt('rec')]);
+    G = g; BS = bs; HELP = hp || {}; REC = rc || REC;
+    // 推薦配裝：服裝只存代號，配裝本體與分類說明在 rec.json
+    for(const x of c) x.rec = (x.rec || []).map(r => ({...REC.arch[r.a], ...r, b:REC.builds[r.b], ex:REC.ex[r.ex]}));
     C = c.sort(byElName); B = b; M = m; CH = h; byId = Object.fromEntries(C.map(x => [x.id, x]));
   }catch(e){ $('results').innerHTML = '<div class="card empty" style="grid-column:1/-1">資料載入失敗，請重新整理。</div>'; return }
   owned = new Set([...owned].filter(id => byId[id]));

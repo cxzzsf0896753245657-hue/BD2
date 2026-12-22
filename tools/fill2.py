@@ -14,6 +14,7 @@ for ch in V['yh']:
         S[(co['character'], co['costumeName'])] = (co, ch)
 
 num = lambda x: float(x) if re.fullmatch(r'-?\d+(\.\d+)?', str(x).strip()) else None
+intish = lambda x: int(x) if float(x) == int(float(x)) else x
 
 def ref(x):
     """數值：VALUEn / HITn 保留成字串讓程式依等級取值，其餘轉成數字"""
@@ -168,8 +169,20 @@ for h in (json.load(open(HP, encoding='utf-8')) if os.path.exists(HP) else []):
 json.dump(helpers, open(f'{ROOT}/data/helpers.json', 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':'))
 
 # ---- 角色：星級、攻擊類型 ----
+CST = {'HP': 'hp', 'ATK': 'atk', 'DEF': 'defP', 'ATK%': 'atkP', 'HP%': 'hpP', 'MATK': 'matk', 'MATK%': 'matkP', 'CR': 'cr', 'CDMG': 'cd',
+       'ADMG': 'el', 'MDEF': 'mresP', 'DEF%': 'defP', 'MDEF%': 'mresP'}
+def cstats(lst):
+    o = {}
+    for x in lst or []:
+        k, v = CST.get(x.get('key')), num(str(x.get('value')).rstrip('%'))
+        if k and v is not None: o[k] = intish(round(o.get(k, 0) + v, 2))
+    return o
 for ch in V['yh']:
     if ch['enName'] in CH:
+        # 刻印、覺醒每次都跟 BD2DB 同步；共同能力值與羈絆已改由潛力樹節點計算，舊欄位拿掉
+        CH[ch['enName']]['eng'] = cstats(ch.get('evgraving'))
+        CH[ch['enName']]['awk'] = cstats(ch.get('awakening'))
+        for k in ('perm', 'bond', 'bondCo'): CH[ch['enName']].pop(k, None)
         CH[ch['enName']]['star'] = int(ch['star'])
         CH[ch['enName']]['atkType'] = 'matk' if ch['atkType'] == '魔' else 'atk'
         CH[ch['enName']]['zh'] = ch['character']
