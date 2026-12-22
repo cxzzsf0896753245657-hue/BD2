@@ -1,328 +1,391 @@
 /* 多回合戰鬥模擬：依 BD2DB 戰鬥模型（每套服裝的 ef）逐回合計算
-   ・每回合依序出手；冷卻、SP（起始＋每回合回復，上限）、爆發階段都照規則
-   ・增益／減益有持續回合；持續傷害（出血、燒傷、觸電…）在回合結束時結算
-   ・傷害公式照社群整理的 BD2 公式：
-     基礎 × 倍率 × (1＋攻擊%) × 暴擊期望 × 連鎖 × (1＋易傷＋增傷) × 屬性 × 防禦 × 防護罩 × 弱點
-     屬性：有屬性優勢時 ×(1＋(50%＋屬性傷害)/100)；沒有優勢時改吃首領的屬性抗性
+   ・遊戲回合：我方在單數回合（1、3、5…）出手，敵方在雙數回合。持續回合、冷卻、死亡時間都以遊戲回合計，
+     所以「2 回合」的增益撐不到自己下一次出手，冷卻 5 要等到第 7 回合。cfg.turns 是我方出手次數。
+     黃金競技場（cfg.pvp）例外：雙方同一回合輪流出手，連鎖不重置。
+   ・持續傷害在每個遊戲回合結束時結算（敵方回合也算），會暴擊、吃當下的增益，不增加連鎖
+   ・傷害公式（Compendium）：基礎 × 倍率 × (1＋攻擊%) × 暴擊期望 × 連鎖 × (1＋易傷＋增傷) × 屬性 × 防禦 × 防護罩 × 弱點
+     固定傷害：不暴擊，不受防禦、防護罩、易傷影響；純粹傷害：不受防禦、防護罩影響
+     屬性：優勢 ×(1＋(50＋屬性傷害)%)；火水風劣勢 ×(1－首領屬性抗性)；其餘 ×1
 */
 const SIM = (() => {
   const BEATS = {Fire:'Wind', Wind:'Water', Water:'Fire', Light:'Dark', Dark:'Light'};
+  const TRI = new Set(['Fire', 'Water', 'Wind']);   // 只有火水風有屬性劣勢
   const EL_KEY = {fire:'Fire', water:'Water', wind:'Wind', light:'Light', dark:'Dark'};
-  const PRE = new Set(['beforeActionPhase', 'beforeHit', 'beforeEachHit']);
-  const HIT = new Set(['onHit', 'afterEachHit']);
-  const POST = new Set(['afterFirstHit', 'afterAction']);
-  const TRIG = new Set(['onAttacked', 'onCounterAttack']);
+  const STAT_BUFF = new Set(['ATK%', 'MATK%', 'CDMG', 'CR', 'ADMG', 'HP%', 'stat:ATK', 'stat:MATK', 'stat:HP', 'stat:DEF', 'stat:MDEF']);
+  const NONE = [], HP_CAP = 50000, CHAIN_CAP = 100, FOREVER = 1e6;
 
   // 數值：VALUEn / HITn 依這套服裝目前的強化、潛能、爆發取值
   const val = (vals, r, d = 0) => r == null ? d : typeof r === 'string' ? (vals[r] ?? d) : r;
-
+  const durOf = (vals, r) => { const d = Math.round(val(vals, r, 1)); return d < 0 ? FOREVER : Math.max(1, d) };
   // 死亡時間：第 11 回合起每 2 回合雙方各加一層（攻擊 +100%、防禦 −100%、增傷 +50%）
   const deathK = t => t >= 11 ? Math.floor((t - 11) / 2) + 1 : 0;
-  function atkMatch(modAtk, dt){ return !modAtk || modAtk === 'ALL' || (modAtk === 'MATK') === (dt === 'Magic') }
+  const atkMatch = (modAtk, dt) => !modAtk || modAtk === 'ALL' || (modAtk === 'MATK') === (dt === 'Magic');
+  // 屬性倍率，admg＝面板＋增益的屬性傷害%
+  function elemMult(el, admg, cfg){
+    const E = cfg.enemy;
+    if(!E || E === 'None') return 1;
+    if(BEATS[el] === E) return 1 + (cfg.advP + admg) / 100;
+    return TRI.has(el) && BEATS[E] === el ? 1 - (cfg.res ?? 50) / 100 : 1;
+  }
+  const isDealer = (c, only) => (!only || c.dt === only) && ((c.ef || []).some(e => e.k === 'dmg' && !e.counter) || (c.summons || []).some(s => s.ef.some(e => e.k === 'dmg')));
+
+  // 效果依時機先分好類、欄位補齊成同一種形狀（搜尋要跑十萬次，差很多）；每份 ef 只整理一次
+  const FIELDS = ['when', 'k', 'mode', 'cond', 'b', 'role', 'tgt', 'side', 'v', 'fv', 'tv', 'main', 'sub', 'base', 'per', 'stack', 'fb', 'n', 'max', 'dur', 'atk', 'vt', 'fvt', 'tvt',
+    'lim', 'grp', 'dt', 'tdt', 'hits', 'dot', 'cb', 'counter', 'op', 'scope', 'tick', 'key', 'what', 'buckets', 'dots', 'keys', 'ids', 'idx'];
+  const COND = ['t', 'plusSource', 'plusLevel', 'threshold', 'dotType', 'sourceScope', 'stackGroupKey', 'minStacks', 'spSource'];
+  const shape = (keys, o) => { const r = {}; for(const k of keys) r[k] = o[k]; return r };
+  const MISC = new Set(['state', 'chainKeep', 'extend', 'remove']);
+  const planCache = new WeakMap();
+  function planOf(ef){
+    let p = planCache.get(ef); if(p) return p;
+    const all = ef.map((e, idx) => ({...shape(FIELDS, e), cond:e.cond ? shape(COND, e.cond) : undefined, idx}));
+    const by = (...w) => all.filter(e => w.includes(e.when) && (e.k === 'mod' || e.k === 'summon' || MISC.has(e.k)));
+    const hit = all.filter(e => e.k === 'dmg' && !e.dot && e.when === 'onHit');
+    p = {pre:by('beforeActionPhase', 'beforeHit', 'beforeEachHit'), first:by('afterFirstHit'), post:by('afterEachHit', 'afterAction', 'onHit'), hit, perHit:by('onOwnerHitChainGain'),
+      late:all.filter(e => e.k === 'sp' || (e.k === 'dmg' && e.when !== 'onHit') || e.when === 'onAttacked'), cd:all.filter(e => e.k === 'cd' && e.when !== 'onAttacked'),
+      night:all.find(e => e.k === 'state' && e.key === 'Nightmare'), rampage:all.some(e => e.cond?.spSource === 'turnPlannedRemainingSp')};
+    planCache.set(ef, p); return p;
+  }
 
   // 首領狀態（使用者勾選的首領技能效果）→ 開場就套用
   function bossStates(cfg){
     const out = {enemy:[], team:[]};
     for(const p of cfg.bossOn || []){
-      const until = p.dur > 0 ? p.dur : 999;
-      if(p.b === 'Barrier') out.enemy.push({b:'Barrier', v:p.v, until, atk:p.atk, src:'boss:' + p.id, label:p.label});
-      else if(p.b === 'DMG' && p.type === 'Debuff') out.enemy.push({b:'Vuln', v:p.v, vt:p.vt || 'all', until, src:'boss:' + p.id, label:p.label});
-      else if(p.b === 'DamageImmune') out.enemy.push({b:'Immune', v:100, atk:p.atk, until, src:'boss:' + p.id, label:p.label});
-      else if(p.b === 'ChainDMG') out.enemy.push({b:'ChainDMG', v:p.v, until, src:'boss:' + p.id, label:p.label});
-      else if(p.b === 'ATK%' || p.b === 'MATK%') out.team.push({b:p.b, v:p.type === 'Debuff' ? -p.v : p.v, until, src:'boss:' + p.id, label:p.label});
-      else if(p.b === 'CDMG' || p.b === 'ADMG' || p.b === 'CR') out.team.push({b:p.b, v:p.v, until, src:'boss:' + p.id, label:p.label});
+      const m = {b:'', v:p.v, n:1, atk:p.atk, vt:null, until:p.dur > 0 ? p.dur : FOREVER, src:'boss:' + p.id, stack:false, grp:null, hitLost:false, boss:true};
+      if(p.b === 'Barrier') out.enemy.push({...m, b:'Barrier'});
+      else if(p.b === 'DMG' && p.type === 'Debuff') out.enemy.push({...m, b:'Vuln', vt:p.vt || 'all', atk:null});
+      else if(p.b === 'DamageImmune') out.enemy.push({...m, b:'Immune', v:100});
+      else if(p.b === 'ChainDMG') out.enemy.push({...m, b:'ChainDMG', atk:null});
+      else if(p.b === 'ATK%' || p.b === 'MATK%') out.team.push({...m, b:p.b, v:p.type === 'Debuff' ? -p.v : p.v, atk:null});
+      else if(p.b === 'CDMG' || p.b === 'ADMG' || p.b === 'CR') out.team.push({...m, b:p.b, atk:null});
     }
     return out;
   }
 
-  function simulate(team, cfg, detail){
-    const T = Math.max(1, cfg.turns || 1);
-    const n = team.length;
-    const st = {sp:cfg.spInf ? 999 : cfg.sp, chains:0, chainKeep:0};
+  /* team 的順序就是出手順序。policy：爆發的 SP 分配
+     0＝先出手的先開；1＝先替後面隊友的爆發留 SP；2＝再替下次出手的技能留 SP；3＝同 1，但常駐召喚物不替下次留 SP（0 也是） */
+  function simulate(team, cfg, detail, policy = 0){
+    const N = Math.max(1, cfg.turns || 1), pvp = !!cfg.pvp, step = pvp ? 1 : 2, last = pvp ? N : 2 * N - 1;
+    const n = team.length, H = cfg.helper && cfg.helper.data ? cfg.helper : null, hi = n;
+    const maxSp = cfg.maxSp || 999;
     const boss = bossStates(cfg);
-    const enemy = boss.enemy.slice();   // 敵人身上的狀態
-    const teamMods = boss.team.slice(); // 全隊增益
-    const unitMods = team.map(() => []);
-    const nextMods = [];               // 給下一位出手隊友的增益
-    const dots = [];
+    const enemy = boss.enemy;                      // 敵人身上的狀態
+    const mods = [], costMods = [];                // 每位隊員身上的增益、SP 消耗增減
+    for(let i = 0; i <= n; i++){ mods.push(boss.team.map(m => ({...m}))); costMods.push([]) }
+    const nextMods = [], dots = [], marks = [], reacts = [], pending = [], stays = {}, spTicks = [];
     const cdReady = team.map(() => 1);
-    const stacks = {};
+    let t = 1, sp = cfg.sp, chains = 0, keepUntil = 0, keepMax = 0, plannedSp = 0;
     let total = 0, spUsed = 0, spGain = 0, maxOne = 0;
-    const per = team.map(() => ({dmg:0, dot:0, acts:0, burst:0}));
-    const log = detail ? [] : null, notes = detail ? new Set() : null;
+    const per = mods.map(() => ({dmg:0, dot:0, acts:0, burst:0}));
+    const log = detail ? [] : null;
 
-    const active = (m, t) => m.until >= t;
-    const sumB = (list, b, t, dt) => list.reduce((s, m) => s + (m.b === b && active(m, t) && atkMatch(m.atk, dt) ? m.v : 0), 0);
-    const stat = (i, b, t, dt) => sumB(teamMods, b, t, dt) + sumB(unitMods[i], b, t, dt);
-    const enemyDebuffs = t => enemy.filter(m => active(m, t) && m.src && !m.src.startsWith('boss:') && m.b !== 'Barrier').length + dots.filter(d => d.until >= t).length;
-    const unitBuffs = (i, t) => teamMods.filter(m => active(m, t)).length + unitMods[i].filter(m => active(m, t)).length;
-
-    function put(list, m){
+    const live = m => m.until >= t;
+    const isVuln = m => m.b === 'Vuln';
+    function stat(i, b, dt){ let s = 0; for(const m of mods[i]) if(m.b === b && m.until >= t && atkMatch(m.atk, dt)) s += m.v * m.n; return s }
+    const dotKinds = type => dots.filter(d => live(d) && (!type || d.type === type));
+    const enemyDebuffs = () => enemy.filter(m => live(m) && !m.boss).length + dotKinds().length;
+    const gainSp = v => { if(cfg.spInf) return; sp = Math.max(0, Math.min(maxSp, sp + v)); if(v > 0) spGain += v };
+    // 同一來源再次施加：疊加型加層數、其他型刷新；過期的不算
+    function put(list, m, max){
       const j = list.findIndex(x => x.src === m.src);
-      if(j >= 0) list[j] = m; else list.push(m);
+      if(j < 0){ m.n = Math.min(max || 99, m.n); list.push(m); return }
+      m.n = Math.min(max || 99, m.stack && live(list[j]) ? list[j].n + m.n : m.n);
+      list[j] = m;
     }
-    function condOk(c, cond, i, t){
+
+    function condOk(c, cond, i, flags){
       if(!cond) return true;
+      const th = cond.threshold || 0;
       switch(cond.t){
-        case 'plusIsOpend': return cond.plusSource === 'burst' ? c._bl >= (cond.plusLevel || 1) : c._plusPot;
-        case 'targetAmount': case 'perTarget': case 'perHitTargetDot': case 'isMainTarget': return true;
-        case 'isUnderDot': case 'hitTargetUnderDot': return dots.some(d => d.until >= t);
-        case 'isVulnerability': return enemy.some(m => m.b === 'Vuln' && active(m, t));
-        case 'debuffCountThreshold': return enemyDebuffs(t) >= (cond.threshold || 0);
-        case 'buffCountThreshold': return unitBuffs(i, t) >= (cond.threshold || 0);
-        case 'chainOver': case 'over': return st.chains >= (cond.threshold || 0);
-        case 'chainOver6': return st.chains >= 6;
-        case 'under': return st.chains < (cond.threshold || 0);
+        case 'plusIsOpend': return cond.plusSource === 'burst' ? (c._bl || 0) >= (cond.plusLevel || 1) : !!c._plusPot;
+        case 'targetAmount': case 'perTarget': case 'perHitTargetDot': case 'isMainTarget': case 'perDebuff': case 'perBuff':
+        case 'perStatusTotal': case 'perMarkTarget': case 'perStatWeakeningTarget': case 'perCostSp': case 'nightmare': return true;
+        case 'isUnderDot': case 'hitTargetUnderDot': return dotKinds().length > 0;
+        case 'isUnderTarget': case 'statusAny': return enemy.some(m => (m.b === 'Taunt' || m.b === 'ConcentratedFire') && live(m));
+        case 'isVulnerability': return enemy.some(m => isVuln(m) && live(m));
+        case 'debuffCountThreshold': return enemyDebuffs() >= th;
+        case 'buffCountThreshold': return mods[i].filter(m => live(m) && m.v > 0).length >= th;
+        case 'hasStatBuffs': return flags.stat;
+        case 'noStatBuffs': return !flags.stat;
+        case 'hasAugmentationBuffs': return flags.aug;
+        case 'noAugmentationBuffs': return !flags.aug;
+        case 'over': return chains >= th;
+        case 'under': return chains <= th;
+        case 'chainOver6': return chains >= 6;
         case 'targetIsLight': return cfg.enemy === 'Light';
         case 'targetIsATK': return cfg.bossAtk !== 'MATK';
-        case 'perDebuff': case 'perBuff': case 'perStatusTotal': return true;
-        case 'stateStackAtLeast': return Object.keys(stacks).some(k => k.startsWith(c.cid + ':') && stacks[k] >= (cond.threshold || 24));
+        case 'stateStackAtLeast': return mods[i].some(m => m.grp === cond.stackGroupKey && live(m) && m.n >= (cond.minStacks || 1));
         default: return !!cfg.cond;
       }
     }
-    function countFor(cond, i, t){
-      if(!cond) return 1;
-      if(cond.t === 'perDebuff') return enemyDebuffs(t);
-      if(cond.t === 'perBuff') return unitBuffs(i, t);
-      if(cond.t === 'perStatusTotal') return dots.filter(d => d.until >= t && (!cond.dotType || d.type === cond.dotType)).length;
-      return 1;
-    }
-    // 屬性、防禦、防護罩、弱點、易傷：每一擊共用
-    function common(c, t, dt, kind){
-      const E = cfg.enemy;
-      let elem = 1;
-      if(E && E !== 'None'){
-        if(BEATS[c.el] === E) elem = 1 + (cfg.advP + c._admg + stat(c._i, 'ADMG', t, c.dt)) / 100;
-        else elem = (BEATS[E] === c.el ? cfg.dis : 1) * (1 - (cfg.res || 0) / 100);
+    // 「每有一個…」的數量（首領戰只有一個目標）
+    function countFor(cond, i, vals){
+      switch(cond?.t){
+        case 'perDebuff': return cond.sourceScope === 'range' ? mods[i].filter(m => live(m) && m.v < 0).length : enemyDebuffs();
+        case 'perBuff': return mods[i].filter(m => live(m) && m.v > 0).length;
+        case 'perHitTargetDot': return dotKinds().length;
+        case 'perStatusTotal':
+          if(cond.stackGroupKey) return mods[i].reduce((s, m) => s + (m.grp === cond.stackGroupKey && live(m) ? m.n : 0), 0);
+          return dotKinds(cond.dotType).reduce((s, d) => s + d.n, 0);
+        case 'perMarkTarget': return enemy.some(m => m.b === 'IgnoreEvasionMark' && live(m)) ? 1 : 0;
+        case 'perStatWeakeningTarget': return enemy.some(m => m.b.startsWith('stat:') && live(m)) ? val(vals, 'VALUE4', 1) : 0;
+        default: return 1;
       }
-      const pure = kind === 'fixed' || kind === 'pure' || kind === 'constant';
-      const defDown = enemy.reduce((s, m) => s + (m.b === (c.dt === 'Magic' ? 'stat:MDEF' : 'stat:DEF') && active(m, t) ? m.v : 0), 0);
-      const def = pure ? 1 : Math.max(0.1, Math.min(1, 1 - (Math.min(90, cfg.def) - defDown - 100 * deathK(t)) / 100));
-      let barrier = 1;
-      for(const m of enemy) if(m.b === 'Barrier' && active(m, t) && atkMatch(m.atk, c.dt)) barrier *= 1 - Math.min(99, m.v) / 100;
-      if(enemy.some(m => m.b === 'Immune' && active(m, t) && atkMatch(m.atk, c.dt) && dots.some(d => d.until >= t))) barrier = 0;
-      const vt = c.dt === 'Magic' ? 'magic' : 'physical';
-      let vuln = 0;
+    }
+    // 除了技能倍率與連鎖以外的乘數（增益狀態沒變就可以共用）
+    function factors(c, i, kind, isDot){
+      const f = {elem:1, def:1, barrier:1, wp:1, crit:1, atkBuf:0, up:0, vuln:0, chainAdd:1, step:0, kind};
+      f.base = kind === 'hp' ? HP_CAP : kind === 'hpShield' ? Math.min(c._hp, HP_CAP) : kind === 'constant' ? 1 : c._atk;
+      const dk = deathK(t), mag = c.dt === 'Magic';
+      f.chainAdd = 1 + stat(i, 'Chain', c.dt);
+      let chainDmg = stat(i, 'ChainDMG', c.dt), defDown = 100 * dk;
+      const vt = mag ? 'magic' : 'physical';
       for(const m of enemy){
-        if(m.b !== 'Vuln' || !active(m, t)) continue;
-        const k = String(m.vt || 'all').toLowerCase();
-        if(k === 'all' || k === 'general' || k === vt || (EL_KEY[k] && EL_KEY[k] === c.el) || (dt === 'dot' && k === 'dot')) vuln += m.v;
+        if(!live(m)) continue;
+        if(m.b === 'ChainTake') f.chainAdd += m.v;
+        else if(m.b === 'ChainDMG') chainDmg += m.v;
+        else if(m.b === (mag ? 'stat:MDEF' : 'stat:DEF')) defDown += m.v * m.n;
+        else if(m.b === 'Barrier'){ if(atkMatch(m.atk, c.dt)) f.barrier *= 1 - Math.min(99, m.v) / 100 }
+        else if(isVuln(m)){
+          const k = String(m.vt || 'all').toLowerCase();
+          if(k === 'all' || k === 'general' || k === vt || EL_KEY[k] === c.el || (isDot && k === 'dot')) f.vuln += m.v * m.n;
+        }
       }
-      return {elem, def, barrier, vuln, wp:1 + (cfg.wp || 0) / 100};
+      if(dots.some(live) && enemy.some(m => m.b === 'Immune' && live(m) && atkMatch(m.atk, c.dt))) f.barrier = 0;
+      f.step = 0.10 + chainDmg / 100;
+      if(kind === 'constant'){ f.vuln = 0; f.step = 0; return f }
+      f.elem = elemMult(c.el, c._admg + stat(i, 'ADMG', c.dt), cfg);
+      f.wp = 1 + (cfg.wp || 0) / 100;
+      f.up = stat(i, 'DMG', c.dt) + (isDot ? stat(i, 'DotUp', c.dt) : 0) + 50 * dk;
+      if(kind === 'normal' || kind === 'fixed' || kind === 'pure') f.atkBuf = stat(i, mag ? 'MATK%' : 'ATK%', c.dt) + 100 * dk;
+      if(kind === 'fixed'){ f.vuln = 0; f.barrier = 1; return f }
+      // 致命率超過 100% 的部分以 1:6 轉成致命傷害
+      const cr = c._cr + stat(i, 'CR', c.dt);
+      if(cr > 0) f.crit = 1 + Math.min(100, cr) / 100 * (c._cdmg + stat(i, 'CDMG', c.dt) + 6 * Math.max(0, cr - 100)) / 100;
+      if(kind === 'pure'){ f.barrier = 1; return f }
+      f.def = Math.max(0.1, Math.min(1, 1 - (Math.min(90, cfg.def) - defDown) / 100));
+      return f;
     }
-    function hitDamage(c, i, t, e, vals){
-      // 這一擊的倍率
-      let pct;
-      const cond = condOk(c, e.cond, i, t);
-      switch(e.mode){
-        case 'boolean': case 'mainSubBoolean': pct = val(vals, cond ? e.tv : e.fv); break;
-        case 'mainSub': case 'mainSubReduce': pct = val(vals, e.main ?? e.v); break;
-        case 'increase': pct = val(vals, e.base) + val(vals, e.per) * countFor(e.cond, i, t); break;
-        case 'chainBased': pct = st.chains >= (e.cond?.threshold || 0) ? val(vals, e.main) : val(vals, e.sub); break;
-        case 'stack': pct = val(vals, e.v) + (e.stack ? val(vals, e.stack) * countFor(e.cond, i, t) : 0); break;
-        default: if(!cond) return null; pct = val(vals, e.v);
-      }
-      let hits = Math.max(1, Math.round(val(vals, e.hits, 1)));
-      if(e.counter || e.trig){ if(!cfg.cond) return null; hits = 1 }
-      const kind = e.dt || 'normal';
-      const scaleHp = kind === 'hp' || kind === 'hpShield' || e.scale === 'MAX_HP';
-      const scaleEnemy = /ENEMY|TARGET/.test(String(e.scale || ''));
-      const base = scaleEnemy ? 50000 : scaleHp ? Math.min(c._hp, 50000) : kind === 'constant' ? 1 : c._atk;
-      const atkBuf = scaleHp || scaleEnemy || kind === 'constant' ? 0 : stat(i, c.dt === 'Magic' ? 'MATK%' : 'ATK%', t, c.dt) + 100 * deathK(t);
-      // 致命率：基礎 0% 的角色不會暴擊；超過 100% 的部分以 1:6 轉成致命傷害（Compendium 傷害公式）
-      const crAll = c._cr > 0 ? c._cr + stat(i, 'CR', t, c.dt) : 0;
-      const cr = Math.min(100, Math.max(0, crAll)) / 100;
-      const crit = kind === 'fixed' || kind === 'constant' ? 1 : 1 + cr * (c._cdmg + stat(i, 'CDMG', t, c.dt) + 6 * Math.max(0, crAll - 100)) / 100;
-      const dk = deathK(t);
-      const up = stat(i, 'DMG', t, c.dt) + 50 * dk;
-      const chainAdd = 1 + stat(i, 'Chain', t, c.dt) + enemy.reduce((s, m) => s + (m.b === 'ChainTake' && active(m, t) ? m.v : 0), 0);
-      const chainDmg = stat(i, 'ChainDMG', t, c.dt) + enemy.reduce((s, m) => s + (m.b === 'ChainDMG' && active(m, t) ? m.v : 0), 0);
-      const cm = common(c, t, 'hit', kind);
-      let sum = 0;
-      for(let h = 0; h < hits; h++){
-        const chainMul = 1 + (0.10 + chainDmg / 100) * Math.min(100, st.chains);
-        sum += base * pct / 100 * (1 + atkBuf / 100) * crit * chainMul * (1 + (cm.vuln + up) / 100) * cm.elem * cm.def * cm.barrier * cm.wp;
-        st.chains = Math.min(100, st.chains + chainAdd);
-      }
-      return {dmg:sum, pct, hits, base, atkBuf, crit, up, vuln:cm.vuln, elem:cm.elem, def:cm.def, barrier:cm.barrier, wp:cm.wp, kind};
-    }
-    function applyMod(c, i, t, e, vals, idx, srcKey){
-      if(!condOk(c, e.cond, i, t)) return;
-      if(e.role === 'shield' || e.b === 'Barrier' || e.b === 'Shield%') return;
-      let v = e.mode === 'boolean' ? val(vals, condOk(c, e.cond, i, t) ? e.tv : e.fv) : val(vals, e.v);
-      const dur = Math.max(1, Math.round(val(vals, e.dur, 1)));
-      const until = t + dur - 1;
-      const src = srcKey || c.cid + ':' + idx;
-      if(e.mode === 'stack'){
-        const add = e.n != null ? val(vals, e.n, 1) : countFor(e.cond, i, t);
-        stacks[src] = Math.min(e.max || 99, (stacks[src] || 0) + add);
-        v = val(vals, e.base) + val(vals, e.stack ?? e.v) * stacks[src];
-      }
-      let b = e.b, list;
-      if(e.role === 'deal' && e.vt && e.vt !== 'all'){ if(e.vt === 'dot') b = 'DotUp'; else return }
-      if(b && b.startsWith('stat:')){
-        if(e.tgt !== 'enemy') return;
-        b = b === 'stat:DEF' ? 'stat:DEF' : b === 'stat:MDEF' ? 'stat:MDEF' : null;
-        if(!b) return;
-        put(enemy, {b, v:Math.abs(v), until, src}); return;
-      }
-      if(b === 'DMG' && e.role === 'take'){ if(e.tgt === 'enemy' || e.side === 'enemy') put(enemy, {b:'Vuln', v, vt:e.vt || 'all', until, src}); return }
-      if(b === 'Chain' && e.role === 'take'){ put(enemy, {b:'ChainTake', v, until, src}); return }
-      if(b === 'ChainDMG' && e.tgt === 'enemy'){ put(enemy, {b:'ChainDMG', v, until, src}); return }
-      if(e.tgt === 'self') list = unitMods[i];
-      else if(e.tgt === 'team') list = teamMods;
-      else if(e.tgt === 'next'){ nextMods.push({b, v, dur, atk:e.atk, src}); return }
-      else return;
-      put(list, {b, v, until, atk:e.atk, src});
-    }
+    const chainMul = f => 1 + f.step * Math.min(CHAIN_CAP, chains);
+    const dmgOf = (f, pct, mul) => Math.max(0, f.base * pct / 100 * (1 + f.atkBuf / 100) * f.crit * mul * (1 + (f.vuln + f.up) / 100) * f.elem * f.def * f.barrier * f.wp);
 
-    // 出手順序：先回 SP 的輔助、再其他輔助、最後輸出（單人輸出低的先出手，讓高的吃到連鎖）
-    const order = team.map((c, i) => i).sort((a, b) => (team[a]._ord - team[b]._ord) || ((team[a]._solo || 0) - (team[b]._solo || 0)));
-    for(const i of order) team[i]._i = i;
+    function applyMod(c, i, e, vals, key, flags, add){
+      const ok = condOk(c, e.cond, i, flags), bool = e.mode === 'boolean';
+      if((!ok && !bool) || e.role === 'shield') return;
+      let v, cnt = 1;
+      if(bool){ const r = ok ? e.tv : e.fv; if(r == null) return; v = val(vals, r) }
+      else if(e.mode === 'stack'){ v = val(vals, e.stack ?? e.v); cnt = add ?? (e.n != null ? val(vals, e.n, 1) : countFor(e.cond, i, vals)); if(cnt <= 0) return }
+      else v = val(vals, e.v);
+      const vt = (ok ? e.tvt : e.fvt) || e.vt;
+      const m = {b:e.b, v, n:cnt, atk:e.atk, vt, until:t + durOf(vals, e.dur) - 1, src:key + ':' + e.idx, stack:e.mode === 'stack', grp:e.grp, hitLost:e.lim === 'hit', boss:false};
+      if(e.side === 'enemy' || e.tgt === 'enemy'){
+        if(e.b?.startsWith('stat:')) m.v = Math.abs(v);
+        else if(e.b === 'DMG' && e.role === 'take') m.b = 'Vuln';
+        else if(e.b === 'Chain') m.b = 'ChainTake';
+        else if(e.b !== 'ChainDMG') return;
+        put(enemy, m, e.max); return;
+      }
+      if(vt && vt !== 'all'){ if(vt !== 'dot') return; m.b = 'DotUp' }   // 只對普通攻擊有效的增益不計（不模擬普通攻擊）
+      if(e.tgt === 'self') put(mods[i], m, e.max);
+      else if(e.tgt === 'team') for(let j = 0; j <= n; j++) put(mods[j], {...m}, e.max);
+      else if(e.tgt === 'next') nextMods.push({m, dur:durOf(vals, e.dur), max:e.max});
+    }
+    // 解除、延長、敵方狀態、SP 消耗增減
+    function applyMisc(c, i, e, vals, key, flags){
+      if(!condOk(c, e.cond, i, flags)) return;
+      const src = key + ':' + e.idx;
+      if(e.k === 'state') put(enemy, {b:e.key, v:0, n:1, atk:null, vt:null, until:t + durOf(vals, e.dur) - 1, src, stack:false, grp:null, hitLost:false, boss:false});
+      else if(e.k === 'chainKeep'){ keepUntil = t + durOf(vals, e.dur) - 1; keepMax = val(vals, e.v, CHAIN_CAP) }
+      else if(e.k === 'extend'){
+        const v = val(vals, e.v);
+        if(e.scope === 'currentDebuffsOnly'){ for(const m of enemy) if(live(m) && !m.boss) m.until += v; for(const d of dots) if(live(d)) d.until += v }
+        else for(const m of mods[i]) if(live(m) && m.v > 0) m.until += v;
+      } else if(e.k === 'remove'){
+        const drop = (list, fn) => { for(let j = list.length - 1; j >= 0; j--) if(fn(list[j])) list.splice(j, 1) };
+        if(e.side === 'enemy' || e.tgt === 'enemy'){
+          if(e.dots) drop(dots, d => e.dots.includes(d.type));
+          if(e.keys) drop(enemy, m => e.keys.includes('Vulnerability') && isVuln(m));
+          if(e.buckets && /All|Barrier/.test(String(e.buckets))) drop(enemy, m => m.b === 'Barrier');
+        } else if(e.what === 'harmful') for(const l of mods) drop(l, m => m.v < 0);
+      } else if(e.k === 'sp' && e.scope === 'skillCost'){
+        const m = {v:(e.op === 'minus' ? -1 : 1) * val(vals, e.v), n:1, until:t + durOf(vals, e.dur) - 1, src};
+        for(let j = 0; j < n; j++) if(e.tgt === 'team' || j === i) put(costMods[j], {...m});
+      }
+    }
 
     // 一次出手的所有效果（服裝、召喚物、盟友共用）。key 用來區分效果來源
-    function runEffects(c, i, t, vals, ef, key, spawn){
-      let dealt = 0, hitInfo = null;
-      const srcOf = idx => key + ':' + idx;
-      ef.forEach((e, idx) => { if(PRE.has(e.when) && e.k === 'mod') applyMod(c, i, t, e, vals, idx, srcOf(idx)) });
-      ef.forEach(e => {
-        if(!PRE.has(e.when)) return;
-        if(e.k === 'remove' && condOk(c, e.cond, i, t) && e.tgt === 'enemy'){ for(let j = enemy.length - 1; j >= 0; j--) if(enemy[j].b === 'Barrier' && enemy[j].src.startsWith('boss:') && !enemy[j].fixed) enemy.splice(j, 1) }
-        if(e.k === 'extend' && condOk(c, e.cond, i, t)){ const v = val(vals, e.v); for(const m of [...unitMods[i], ...teamMods]) if(m.until >= t) m.until += v }
-        if(e.k === 'chainKeep') st.chainKeep = t + Math.max(1, Math.round(val(vals, e.dur, 1)));
-      });
-      let hitsDone = 0;
-      for(const e of ef){
-        if(e.k !== 'dmg' || e.dot || !(HIT.has(e.when) || (TRIG.has(e.when) && cfg.cond))) continue;
-        if(cfg.only && c.dt !== cfg.only) continue;
-        const r = hitDamage(c, i, t, e, vals);
-        if(!r) continue;
-        dealt += r.dmg; hitsDone += r.hits; if(!hitInfo || r.dmg > hitInfo.dmg) hitInfo = r;
-      }
-      // 惡夢（索妮亞）：標記期間，其他隊友每次攻擊命中首領，標記者追加一次傷害
-      if(hitsDone) for(const m of marks){
-        if(m.until < t || m.c === c) continue;
-        const r = hitDamage(m.c, m.i, t, {mode:'single', v:m.pct, hits:1, dt:'normal'}, {});
-        if(r){ per[m.i].dmg += r.dmg; total += r.dmg }
-      }
-      // 自身每一擊累積連鎖時疊加的增益（盧班希亞・海洋先鋒的加速）
-      ef.forEach((e, idx) => { if(e.k === 'mod' && e.when === 'onOwnerHitChainGain' && hitsDone) applyMod(c, i, t, {...e, n:hitsDone}, vals, idx, srcOf(idx)) });
-      ef.forEach(e => { if(e.k === 'dmg' && e.when === 'onAllyHitMarkedCell' && hitsDone) marks.push({c, i, pct:val(vals, e.v), until:t + Math.max(1, Math.round(val(vals, 'VALUE2', 2))) - 1}) });
-      ef.forEach((e, idx) => {
-        if(e.k === 'mod' && (POST.has(e.when) || HIT.has(e.when))) applyMod(c, i, t, e, vals, idx, srcOf(idx));
-        if(e.k === 'summon' && spawn && condOk(c, e.cond, i, t)) spawn();
-        if(e.k === 'sp' && (POST.has(e.when) || HIT.has(e.when)) && condOk(c, e.cond, i, t) && !cfg.spInf){
-          const g = e.mode === 'increase' ? val(vals, e.base) + val(vals, e.per) * countFor(e.cond, i, t) : val(vals, e.v);
-          const s = (e.op === 'minus' ? -1 : 1) * g;
-          st.sp = Math.max(0, Math.min(cfg.maxSp || 999, st.sp + s)); if(s > 0) spGain += s;
+    function runEffects(c, i, vals, key, spawn){
+      const plan = planOf(c.ef || NONE), flags = {stat:mods[i].some(m => live(m) && m.v > 0 && STAT_BUFF.has(m.b)), aug:mods[i].some(m => live(m) && m.v > 0 && m.b === 'DMG')};
+      const phase = list => { for(const e of list){
+        if(e.k === 'mod') applyMod(c, i, e, vals, key, flags);
+        else if(e.k !== 'summon') applyMisc(c, i, e, vals, key, flags);
+        else if(spawn && condOk(c, e.cond, i, flags)) spawn();
+      } };
+      phase(plan.pre);
+      let dealt = 0, hitInfo = null, landed = 0, first = false;
+      for(const e of plan.hit){
+        const ok = condOk(c, e.cond, i, flags), kind = ok && e.tdt ? e.tdt : e.dt || 'normal';
+        let pct = 0;
+        switch(e.mode){
+          case 'boolean': case 'mainSubBoolean': pct = val(vals, ok ? e.tv : e.fv); break;
+          case 'mainSub': case 'mainSubReduce': pct = val(vals, e.main ?? e.v); break;
+          case 'increase': pct = val(vals, e.base) + val(vals, e.per) * (e.cond?.t === 'perCostSp' ? (e.cond.spSource === 'skillCost' ? c._paid || 0 : plannedSp) : countFor(e.cond, i, vals)); break;
+          case 'stack': { const k = countFor(e.cond, i, vals); pct = k ? val(vals, e.stack ?? e.v) * k : val(vals, e.fb); break }
+          case 'chainBased': break;
+          default: if(!ok) continue; pct = val(vals, e.v);
         }
-        if(e.k === 'cd' && condOk(c, e.cond, i, t)){
-          const g = val(vals, e.v ?? e.base);
-          if(e.tgt === 'next'){ const nx = order[order.indexOf(i) + 1]; if(nx != null) cdReady[nx] = Math.max(1, cdReady[nx] - g) }
-          else if(e.tgt === 'all' && e.op === 'set'){ for(let j = 0; j < n; j++) cdReady[j] = Math.min(cdReady[j], t + 1) }
-        }
-        if(e.k === 'dmg' && e.dot && condOk(c, e.cond, i, t) && !(cfg.only && c.dt !== cfg.only)){
-          const dur = Math.max(1, Math.round(val(vals, e.dot.dur, 1)));
-          const k = e.dot.per === 'perHit' ? Math.max(1, Math.round(val(vals, e.hits, 1))) : 1;
-          const pct = val(vals, e.v);
-          const kind = e.dt || 'normal';
-          const base = /hp/i.test(kind) ? Math.min(c._hp, 50000) : c._atk * (1 + (stat(i, c.dt === 'Magic' ? 'MATK%' : 'ATK%', t, c.dt) + 100 * deathK(t)) / 100);
-          for(let q = 0; q < k; q++){
-            const cnt = dots.filter(d => d.src === srcOf(idx) && d.until >= t).length;
-            if(e.max && cnt >= e.max) break;
-            dots.push({c, i, src:srcOf(idx), type:e.dot.type, pct, base, until:t + dur - 1, from:t});
+        const hits = Math.max(1, Math.round(val(vals, e.hits, 1)));
+        let f = factors(c, i, kind), sum = 0, pctSum = 0;
+        for(let h = 0; h < hits; h++){
+          let p = pct;
+          if(e.mode === 'chainBased'){
+            const after = chains + f.chainAdd, th = e.cond?.threshold || 0;
+            p = val(vals, (e.cond?.t === 'chainUnder' ? after <= th : e.cond?.t === 'chainMulti' ? Math.floor(after / th) > Math.floor(chains / th) : after >= th) ? e.main : e.sub);
           }
+          const mul = chainMul(f);
+          sum += dmgOf(f, p, mul); pctSum += p;
+          // 惡夢（索妮亞）：標記期間，隊友每一擊命中都由標記者追加一次傷害，連鎖沿用隊友當下的連鎖
+          for(const m of marks) if(live(m) && m.c !== c && !(cfg.only && m.c.dt !== cfg.only)){
+            const d = dmgOf(factors(m.c, m.i, 'normal'), m.pct, mul); per[m.i].dmg += d; total += d;
+          }
+          chains = Math.min(CHAIN_CAP, chains + f.chainAdd); landed++;
+          let dirty = false;
+          if(!first){ first = true; phase(plan.first); dirty = true }
+          for(const m of plan.perHit){ applyMod(c, i, m, vals, key, flags, Math.floor(f.chainAdd)); dirty = true }
+          if(dirty && h + 1 < hits){ const g = factors(c, i, kind); f = g }
         }
-      });
+        if(cfg.only && c.dt !== cfg.only) sum = 0;
+        dealt += sum;
+        if(detail && (!hitInfo || sum > hitInfo.dmg)) hitInfo = {...f, dmg:sum, pct:pctSum / hits, hits};
+      }
+      if(!first) phase(plan.first);
+      phase(plan.post);
+      for(const e of plan.late){
+        if(e.k === 'sp'){
+          if(e.scope === 'skillCost') applyMisc(c, i, e, vals, key, flags);
+          else if(e.when !== 'onAttacked' && e.side !== 'enemy' && condOk(c, e.cond, i, flags))
+            gainSp((e.op === 'minus' ? -1 : 1) * (e.mode === 'increase' ? val(vals, e.base) + val(vals, e.per) * countFor(e.cond, i, vals) : val(vals, e.v)));
+          if(e.tick) { const j = spTicks.findIndex(x => x.src === key), m = {src:key, v:val(vals, e.tick), until:t + durOf(vals, e.dur) - 1}; if(j < 0) spTicks.push(m); else spTicks[j] = m }
+        } else if(e.k === 'dmg' && e.when === 'onAllyHitMarkedCell'){
+          const m = {c, i, pct:val(vals, e.v), until:t + durOf(vals, plan.night?.dur) - 1};
+          const j = marks.findIndex(x => x.i === i); if(j < 0) marks.push(m); else marks[j] = m;
+        } else if(e.k === 'dmg' && e.dot && condOk(c, e.cond, i, flags)){
+          const stack = e.mode === 'stack';
+          put(dots, {c, i, src:key + ':' + e.idx, type:e.dot.type, pct:val(vals, e.v), kind:e.dt || 'normal', n:stack ? Math.max(1, landed) : 1, stack, until:t + durOf(vals, e.dot.dur) - 1}, stack ? e.max : 1);
+        } else if((e.when === 'onAttacked' || e.when === 'onCounterAttack') && cfg.cond){
+          const m = {c, i, e, key, vals, until:t + (e.dur != null ? durOf(vals, e.dur) : 2) - 1}, j = reacts.findIndex(x => x.key === key && x.e === e);
+          if(j < 0) reacts.push(m); else reacts[j] = m;
+        }
+      }
       return {dealt, hitInfo};
     }
+    const credit = (i, d) => { per[i].dmg += d; total += d; if(d > maxOne) maxOne = d };
 
     // 召喚物：用召喚者的數值，效果與等級數值是召喚物自己的
-    const pending = [], stays = {}, marks = [];
     const summonUnit = (c, s) => Object.assign(Object.create(c), {cid:c.cid + '>' + s.id, ef:s.ef, _label:s.n});
-    // 公會盟友蘭斯洛特：從設定的回合起可用 6 回合，第一次用「救贖之擊」（易傷 200%），之後用「阿隆戴特的狂潮」
-    const H = cfg.helper && cfg.helper.data ? cfg.helper : null;
-    const hi = n; unitMods[hi] = []; per[hi] = {dmg:0, dot:0, acts:0, burst:0};
-    let hUnit = null, hCd = {};
+    function spawnFor(c, i){
+      for(const s of c.summons || []){
+        const u = summonUnit(c, s), vals = s.lvv[Math.max(0, Math.min(5, c.lv ?? 5))] || {};
+        if(s.stay) stays[u.cid] = {u, i, vals, sp:s.sp || 0, cd:s.cd || 1, ready:t};
+        else for(let q = 0; q < (s.count || 1); q++) pending.push({u, i, vals});
+      }
+    }
+    // 公會盟友蘭斯洛特：從設定的回合起可用 6 個遊戲回合（出手 3 次），第一次用「救贖之擊」（易傷 200%），之後用「阿隆戴特的狂潮」
+    let hUnit = null; const hCd = {};
     if(H){
       const lv = Math.max(1, Math.min(5, H.lv || 5)) - 1;
-      hUnit = {cid:'Lancelot', el:'None', dt:'Physical', _atk:H.data.atk[lv], _hp:0, _cr:0, _cdmg:0, _admg:0, _i:hi, _label:H.data.n, _lv:lv};
+      hUnit = {cid:'Lancelot', el:'None', dt:'Physical', _atk:H.data.atk[lv], _hp:0, _cr:0, _cdmg:0, _admg:0, _label:H.data.n, _lv:lv};
     }
-    const act = (u, i, t, vals, ef, key) => {
-      const r = runEffects(u, i, t, vals, ef, key);
-      per[i].dmg += r.dealt; total += r.dealt; if(r.dealt > maxOne) maxOne = r.dealt;
-      if(detail) log.push({t, c:u, label:u._label, dmg:r.dealt, cost:0, bl:0, hit:r.hitInfo, chains:st.chains});
+    const act = (u, i, vals, key) => {
+      const r = runEffects(u, i, vals, key); credit(i, r.dealt);
+      if(detail) log.push({t, c:u, label:u._label, dmg:r.dealt, cost:0, bl:0, hit:r.hitInfo, chains});
     };
+    const costOf = i => { if(cfg.spInf) return 0; let s = team[i].sp; for(const m of costMods[i]) if(live(m)) s += m.v; return Math.max(0, s) };
+    // 後面還沒出手、這回合能出手的隊友需要的 SP（技能優先於爆發）
+    function reserved(from, budget){
+      let base = 0, burst = 0;
+      if(cfg.spInf) return {base, burst};
+      for(let j = from; j < n; j++) if(cdReady[j] <= t){
+        const cost = costOf(j); if(base + cost > budget) continue;
+        base += cost; for(let k = 0; k < team[j]._burstMax; k++) burst += team[j].bursts[k].sp || 0;
+      }
+      return {base, burst};
+    }
 
-    for(let t = 1; t <= T; t++){
-      if(t > 1){
-        if(!cfg.spInf) st.sp = Math.min(cfg.maxSp || 999, st.sp + (cfg.spRec || 0));
-        if(!(st.chainKeep >= t)) st.chains = 0;
-      }
-      // 盟友先出手（易傷給全隊吃）
-      if(hUnit && t >= H.from && t < H.from + 6){
-        const sk = H.data.skills, s1 = sk[0], s2 = sk[1];
-        const use = (hCd[s1.id] || 0) <= t ? s1 : s2;
-        if(use){ hCd[use.id] = t + (use.cd[hUnit._lv] || 1); act(hUnit, hi, t, use.lvv[hUnit._lv] || {}, use.ef, 'H:' + use.id); per[hi].acts++ }
-      }
-      // 服裝技能優先：先替這回合能出手的隊友保留 SP，剩下的才依出手順序開爆發
-      const acts = new Set(); let reserve = 0;
-      for(const i of order){ if(cdReady[i] > t) continue; const cost = cfg.spInf ? 0 : Math.max(0, team[i].sp); if(reserve + cost <= st.sp){ acts.add(i); reserve += cost } }
-      for(const i of order){
-        const c = team[i];
-        if(cdReady[i] > t) continue;
-        const cost = cfg.spInf ? 0 : Math.max(0, c.sp);
-        if(!acts.has(i) || cost > st.sp) { if(detail) log.push({t, c, skip:'SP 不足'}); continue }
-        st.sp -= cost; spUsed += cost; reserve -= cost;
-        // 爆發：照設定的階段，只用保留給後面隊友之外的 SP
-        let bl = 0;
-        while(bl < c._burstMax){ const need = cfg.spInf ? 0 : (c.bursts[bl].sp || 0); if(need > st.sp - reserve) break; st.sp -= need; spUsed += need; bl++ }
-        c._bl = bl; per[i].burst = Math.max(per[i].burst, bl);
-        const vals = c._valsB[bl];
-        // 上一位隊友給的「下一位」增益
-        while(nextMods.length){ const m = nextMods.shift(); put(unitMods[i], {b:m.b, v:m.v, until:t + m.dur - 1, atk:m.atk, src:m.src}) }
-        const spawn = () => {
-          for(const s of c.summons || []){
-            const u = summonUnit(c, s), sv = s.lvv[Math.max(0, Math.min(5, c.lv ?? 5))] || {};
-            if(s.stay) stays[u.cid] = {u, i, vals:sv, sp:s.sp || 0, cd:s.cd || 1, ready:t};
-            else for(let q = 0; q < (s.count || 1); q++) pending.push({u, i, vals:sv});
-          }
-        };
-        const r = runEffects(c, i, t, vals, c.ef || [], c.cid, spawn);
-        cdReady[i] = t + (cfg.noCd ? 1 : Math.max(1, c.cd ?? 0));
-        per[i].dmg += r.dealt; per[i].acts++;
-        total += r.dealt; if(r.dealt > maxOne) maxOne = r.dealt;
-        if(detail) log.push({t, c, dmg:r.dealt, cost, bl, hit:r.hitInfo, chains:st.chains});
-      }
-      // 召喚物：這回合召喚的自爆型召喚物在隊伍之後出手一次；常駐型每回合花 SP 出手
-      while(pending.length){ const p = pending.shift(); act(p.u, p.i, t, p.vals, p.u.ef, p.u.cid) }
-      for(const k in stays){
-        const s = stays[k];
-        if(s.ready > t) continue;
-        // 常駐召喚物是玩家自己決定要不要用：效果沒用（屬性傷害只在屬性優勢時有效）或會讓下回合隊友 SP 不夠就不用
-        const useful = s.u.ef.some(e => e.k === 'dmg' || (e.k === 'mod' && (e.b !== 'ADMG' || team.some(c => BEATS[c.el] === cfg.enemy))));
-        if(!useful) continue;
-        if(!cfg.spInf){
-          const need = order.reduce((a, j) => a + (cdReady[j] <= t + 1 ? Math.max(0, team[j].sp) : 0), 0);
-          if(st.sp < s.sp || st.sp - s.sp + (cfg.spRec || 0) < Math.min(need, cfg.maxSp || 999)) continue;
-          st.sp -= s.sp; spUsed += s.sp;
+    for(t = 1; t <= last; t++){
+      const mine = pvp || t % 2 === 1, round = pvp ? t : (t + 1) / 2;
+      if(t > 1 && !pvp) chains = keepUntil >= t ? Math.min(chains, keepMax) : 0;
+      if(mine){
+        if(t > 1 && !cfg.spInf) sp = Math.min(maxSp, sp + (cfg.spRec || 0));
+        // 盟友先出手（易傷給全隊吃）
+        if(hUnit && round >= H.from && round < H.from + 3){
+          const sk = H.data.skills, use = (hCd[0] || 0) <= t ? sk[0] : sk[1];
+          if(use === sk[0]) hCd[0] = t + (use.cd[hUnit._lv] || 1);
+          hUnit.ef = use.ef; act(hUnit, hi, use.lvv[hUnit._lv] || {}, 'H:' + use.id); per[hi].acts++;
         }
-        s.ready = t + Math.max(1, s.cd);
-        act(s.u, s.i, t, s.vals, s.u.ef, s.u.cid);
+        for(let i = 0; i < n; i++){
+          const c = team[i];
+          if(cdReady[i] > t) continue;
+          const cost = costOf(i);
+          if(cost > sp){ if(detail) log.push({t, c, skip:'SP 不足'}); continue }
+          if(!cfg.spInf){ sp -= cost; spUsed += cost }
+          // 爆發：照設定的階段，只用保留給其他需要之外的 SP
+          const rs = reserved(i + 1, sp);
+          let hold = rs.base + (policy >= 1 ? rs.burst : 0);
+          if(policy === 2 && t + step <= last){ let need = 0; for(let j = 0; j < n; j++) if(Math.max(cdReady[j], j === i ? t + (c.cd || 0) : cdReady[j] <= t ? t + (team[j].cd || 0) : 0) <= t + step) need += costOf(j); hold = Math.max(hold, rs.base + Math.max(0, Math.min(need, maxSp) - (cfg.spRec || 0))) }
+          let bl = 0;
+          while(bl < c._burstMax){ const need = cfg.spInf ? 0 : (c.bursts[bl].sp || 0); if(need > sp - hold) break; sp -= need; if(!cfg.spInf) spUsed += need; bl++ }
+          c._bl = bl; c._paid = cost; per[i].burst = Math.max(per[i].burst, bl);
+          // 暴走（奧利維耶・墮落之翼）：把這回合用不到的 SP 全部灌進去
+          plannedSp = 0;
+          if(!cfg.spInf && planOf(c.ef || NONE).rampage){ plannedSp = Math.max(0, sp - rs.base); sp -= plannedSp; spUsed += plannedSp }
+          while(nextMods.length){ const x = nextMods.shift(); put(mods[i], {...x.m, until:t + x.dur - 1}, x.max) }
+          const r = runEffects(c, i, c._valsB[bl], c.cid, () => spawnFor(c, i));
+          cdReady[i] = t + (cfg.noCd ? 1 : Math.max(1, c.cd ?? 0));
+          for(const e of planOf(c.ef || NONE).cd) if(condOk(c, e.cond, i, {})){
+            const v = val(c._valsB[bl], e.v ?? e.per);
+            if(e.tgt === 'self') cdReady[i] -= v;
+            else if(e.tgt === 'next' && i + 1 < n && cdReady[i + 1] > t) cdReady[i + 1] -= v;
+          }
+          credit(i, r.dealt); per[i].acts++;
+          if(detail) log.push({t, c, dmg:r.dealt, cost:cost + plannedSp, bl, hit:r.hitInfo, chains});
+        }
+        // 召喚物：自爆型在隊伍之後出手一次；常駐型花 SP 出手，用不到或會讓隊友下次 SP 不夠就不用
+        while(pending.length){ const p = pending.shift(); act(p.u, p.i, p.vals, p.u.cid) }
+        for(const k in stays){
+          const s = stays[k];
+          if(s.ready > t || !s.u.ef.some(e => e.k === 'dmg' || (e.k === 'mod' && (e.b !== 'ADMG' || team.some(c => BEATS[c.el] === cfg.enemy))))) continue;
+          if(!cfg.spInf){
+            let need = 0; if(t < last && (policy === 1 || policy === 2)) for(let j = 0; j < n; j++) if(cdReady[j] <= t + step) need += costOf(j);
+            if(sp < s.sp || (need && sp - s.sp + (cfg.spRec || 0) < Math.min(need, maxSp))) continue;
+            sp -= s.sp; spUsed += s.sp;
+          }
+          s.ready = t + Math.max(1, s.cd); act(s.u, s.i, s.vals, s.u.cid);
+        }
       }
-      // 回合結束：持續傷害
+      if(!mine || pvp){
+        // 敵方回合：勾選「計入有條件的效果」時，假設每位隊員被打一次（受擊增益、反擊）
+        for(const x of reacts){
+          if(!live(x)) continue;
+          const {c, i, e, vals} = x;
+          if(e.k === 'mod') applyMod(c, i, e, vals, x.key, {});
+          else if(e.k === 'cd') cdReady[i] -= val(vals, e.v);
+          else if(e.k === 'sp') gainSp(val(vals, e.v));
+          else if(e.k === 'dmg' && !(cfg.only && c.dt !== cfg.only) && (e.cb === 'casterAtk' || e.cb === 'casterMaxHp')){ const f = factors(c, i, e.dt || 'normal'); credit(i, dmgOf(f, val(vals, e.v), chainMul(f))) }
+        }
+        for(const l of mods) for(let j = l.length - 1; j >= 0; j--) if(l[j].hitLost) l.splice(j, 1);   // 「受到攻擊後消失」的增益
+      }
+      // 每個遊戲回合結束：持續傷害、SP 回復效果
       for(const d of dots){
-        if(d.until < t || d.from > t) continue;
-        const c = d.c;
-        const dotUp = stat(d.i, 'DMG', t, c.dt) + stat(d.i, 'DotUp', t, c.dt) + 50 * deathK(t);
-        const cm = common(c, t, 'dot', 'normal');
-        const v = d.base * d.pct / 100 * (1 + (cm.vuln + dotUp) / 100) * cm.elem * cm.def * cm.barrier;
+        if(!live(d) || (cfg.only && d.c.dt !== cfg.only)) continue;
+        const f = factors(d.c, d.i, d.kind, true), v = dmgOf(f, d.pct * d.n, chainMul(f));
         per[d.i].dot += v; total += v;
       }
-      if(detail) log.push({t, end:true, sp:st.sp});
+      for(const s of spTicks) if(live(s)) gainSp(s.v);
+      if(detail && mine) log.push({t, end:true, sp});
     }
     if(!detail) return total;
-    return {total, per, log, spUsed, spGain, seq:order.map(i => team[i]), maxOne, helper:H ? per[hi].dmg + per[hi].dot : 0, helperActs:per[hi].acts};
+    return {total, per, log, spUsed, spGain, seq:team, maxOne, helper:H ? per[hi].dmg + per[hi].dot : 0, helperActs:per[hi].acts};
   }
-  return {simulate};
+  return {simulate, elemMult, isDealer};
 })();

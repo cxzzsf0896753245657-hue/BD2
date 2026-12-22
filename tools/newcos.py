@@ -63,8 +63,8 @@ for ch in V['yh']:
         ok = avatar(co['costumeId'], os.path.join(ROOT, img))
         C.append({'id': cid, 'ch': en_ch, 'co': en_co, 'zch': co['character'], 'zco': co['costumeName'], 'el': EL.get(ch['attribute'], 'None'),
                   'dt': 'Magic' if mag else 'Physical', 'role': 'attacker' if dmg else 'buffer', 'sp': None, 'spOpts': [], 'spInferred': False, 'cd': None,
-                  'tgt': TGT.get(co.get('target')), 'hits': hits, 'pct': pct, 'scale': ('MATK' if mag else 'ATK') if dmg else None, 'kind': kind,
-                  'fx': [], 'pots': [], 'skill': co.get('skillName'), 'img': img if ok else None,
+                  'tgt': TGT.get(co.get('target')), 'hits': hits, 'pct': pct, 'scale': ('MATK' if mag else 'ATK') if dmg else None, 
+                  'pots': [], 'skill': co.get('skillName'), 'img': img if ok else None,
                   'stats': {'hp': int(num(ml['hp']) or 0), 'atk': None if mag else int(num(ml['atk']) or 0), 'matk': int(num(ml['atk']) or 0) if mag else None,
                             'def': 0, 'mres': 0, 'cr': int(num(ml['cr']) or 0), 'cdmg': int(num(ml['cdmg']) or 0)},
                   'missing': [], 'auto': True})

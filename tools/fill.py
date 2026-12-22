@@ -56,20 +56,12 @@ def fill(c, s):
         elif dk and str(intish(c['pct'])) + '%' not in ''.join(s['skill']):
             report['pct'].append((c['id'], c['pct'], top[dk])); c['pct'] = top[dk]; pk = dk
         elif hit: pk = dk if dk in hit else hit[0]
-    c['pk'] = pk
     if 'HIT1' in top and c.get('hits') != top['HIT1']:
         report['hits'].append((c['id'], c.get('hits'), top['HIT1'])); c['hits'] = top['HIT1']
-    # 效果數值對到 VALUE（主要目標倍率、條件倍率、增益減益…）
-    used = {pk} if pk else set()
-    for f in c['fx']:
-        f.pop('vk', None)
-        if f['v'] is None: continue
-        cands = [k for k, v in top.items() if k.startswith('VALUE') and abs(v - f['v']) < 0.01]
-        cands = [k for k in cands if k not in used] or cands
-        if cands and not (pk in cands and len(cands) == 1 and f['stat'] not in ('MainTargetDmg', 'MainTargetDmgPct', 'ConditionalDmg', 'DmgPctIfDot')):
-            f['vk'] = cands[0]; used.add(cands[0])
-    mk = next((f['vk'] for f in c['fx'] if f.get('vk') and f['stat'] in ('MainTargetDmg', 'MainTargetDmgPct')), None)
-    ck = next((f['vk'] for f in c['fx'] if f.get('vk') and f['stat'] in ('ConditionalDmg', 'DmgPctIfDot')), None)
+    # 主要目標、條件成立時的倍率各用哪個 VALUE（潛能按鈕的簡稱用）
+    lh = [(e.get('mode'), e.get('damage') or {}) for e in ((V['Lh'].get(s['costumeId']) or {}).get('effects') or {}).values()]
+    mk = next((d['mainValue'] for m, d in lh if d.get('mainValue') and m != 'chainBased'), None)
+    ck = next((d.get('trueValue') or d.get('mainValue') for m, d in lh if d.get('trueValue') or m == 'chainBased'), None)
     # 技能潛能
     pots = []
     for p in s['skillPotential'] or []:
@@ -119,4 +111,3 @@ print(json.dumps({k: (v if isinstance(v, int) else len(v)) for k, v in report.it
 for k in ('pct', 'hits', 'stats'):
     for x in report[k][:30]: print(k, x)
 print('still missing', [(c['id'], c['missing']) for c in C if c['missing']])
-print('no pk but pct', [(c['id'], c['pct']) for c in C if c['pct'] is not None and not c['pk']])

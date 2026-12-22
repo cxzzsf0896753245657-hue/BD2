@@ -14,3 +14,4 @@ for f in gear-presets character-summary gear-characters; do
 done
 python3 recgear.py    # 推薦配裝
 python3 meta.py
+node test.cjs         # 引擎規則與每套服裝的檢查，沒通過就停在這裡、不提交
