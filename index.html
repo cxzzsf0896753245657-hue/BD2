@@ -130,6 +130,14 @@ details.adv summary{cursor:pointer;font-weight:600;font-size:14px;color:var(--t2
 .faces .av{width:50px;height:50px}
 .mem{display:grid;grid-template-columns:18px 34px minmax(0,1fr) minmax(0,1fr);gap:8px;align-items:center;padding:7px 0;border-top:1px solid var(--border)}
 .mem .av{width:34px;height:34px}
+.rot{display:grid;gap:10px;margin:4px 0 12px}
+.rot-r>b{display:block;font-size:13px;margin-bottom:6px;color:var(--t2)}
+.rot ol{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:6px}
+.rot li{display:flex;align-items:center;gap:8px;min-width:0;border:1px solid var(--border);border-radius:10px;padding:6px 8px;font-size:13px;line-height:1.3;counter-increment:none}
+.rot li>i{font-style:normal;font-weight:700;font-size:12px;color:var(--t3)}
+.rot li .av{width:30px;height:30px;flex:none}
+.rot li small{display:block;color:var(--t3);font-size:12px}
+.prog{flex:0 0 90px;height:6px;border-radius:3px;background:var(--border);overflow:hidden}.prog i{display:block;height:100%;background:var(--acc)}
 .mem .n{font-size:12px;color:var(--t3);text-align:center;font-weight:700}
 .mem .who b{display:block;font-size:14px;line-height:1.3}
 .mem .who small{display:flex;align-items:center;gap:4px;flex-wrap:wrap;color:var(--t3);font-size:12px;line-height:1.4}
@@ -237,7 +245,7 @@ td.gap small{color:var(--t3)}
   </nav>
   <div class="side-b">
     <button class="link look" type="button" title="外觀（點一下切換）"><svg><use href="#i-auto"/></svg><span>外觀</span><small class="muted lookName">自動</small></button>
-    <span class="ver">v0.9</span>
+    <span class="ver">v0.10</span>
   </div>
 </aside>
 
@@ -280,6 +288,7 @@ td.gap small{color:var(--t3)}
         <div style="display:grid;gap:2px">
           <label class="sw"><input type="checkbox" id="sAll"> 不限擁有，用全部服裝計算</label>
           <label class="sw" data-for="guild"><input type="checkbox" id="sBorrow" checked> 可向公會借 2 名（不必擁有）</label>
+          <label class="sw"><input type="checkbox" id="sSwap" checked> 同一角色每回合可以換服裝出手（黃金競技場不適用；比較準，但要算比較久）</label>
           <label class="sw"><input type="checkbox" id="sCond"> 假設隊員每個敵方回合被打一次（計入反擊、受擊增益）</label>
           <label class="sw"><input type="checkbox" id="sBurst" checked> 使用爆發（依「我的服裝」設定的階段，SP 夠才開）</label>
         </div>
@@ -371,12 +380,13 @@ td.gap small{color:var(--t3)}
       <p>單次傷害 ＝ 基礎（攻擊、魔攻或生命）× 技能倍率 × (1＋攻擊%增益) × 暴擊期望 × 連鎖（每層 10%＋連鎖增傷，上限 100 層）× (1＋易傷＋增傷) × 屬性 × 防禦 × 防護罩 × 弱點。屬性：優勢 ×(1＋(50%＋屬性傷害)/100)；火、水、風打到剋制自己的首領時 ×(1－首領屬性抗性)；其他不變，光、暗沒有劣勢。固定傷害不暴擊，也不受防禦、防護罩、易傷影響；純粹傷害不受防禦、防護罩影響。防禦最多算 90%；以生命計算的傷害，生命上限 50,000。致命率超過 100% 的部分以 1:6 轉成致命傷害。第 11 回合起每 2 回合加一層死亡時間（攻擊 +100%、防禦 −100%、增傷 +50%）。公式參考 BD2 Tactical Compendium，並與 BD2DB 的計算規則對照。</p>
       <p>技能效果：每套服裝的傷害、增減益、持續傷害、疊層、SP、冷卻縮短、延長與解除效果，用 BD2DB 的戰鬥模型，條件（連鎖數、持續傷害、有害效果數等）依當下狀態判斷；只在爆發某階段或開了某個技能潛能才有的效果，會照你的設定開關。持續傷害在每個回合結束時結算，敵方回合也算一次。依目標數的效果以首領單一目標計算。反擊與受到攻擊才觸發的效果，要勾選「假設隊員每個敵方回合被打一次」才算。治療、護盾、迴避、嘲諷等不影響輸出的效果不計。</p>
       <p>召喚物（墨菲亞的假面與兔女郎之魂、黛安娜的魔法增幅器）用召喚者的攻擊力，召喚當回合在隊伍之後出手；常駐的魔法增幅器每次出手花 1 SP，只在有效又不會讓隊友 SP 不夠時使用。公會戰可勾選盟友蘭斯洛特：從設定的時間起可用 6 個遊戲回合（出手 3 次），第一次用救贖之擊（純粹傷害＋易傷 200%），之後用阿隆戴特的狂潮（9 擊）；何時能召喚要看實際造成的傷害，請自己設定。</p>
-      <p>隊伍搜尋：從你全部的服裝逐一加人，每步用逐回合模擬留最好的 40 組；前段隊伍再逐一試著換人、調整出手順序與爆發的 SP 分配，直到不能更好。這不保證是絕對最佳解。</p>
+      <p>換服裝出手：遊戲裡角色擁有的每套服裝在戰鬥中都能換，每回合用一套，各自算冷卻，增益掛在角色身上所以換了服裝仍有效；每回合開始前也能重排出手順序。開啟後，結果會列出每回合誰用哪套、什麼順序。常見打法是第一次先鋪增益，第二次全員換成輸出服裝，所以分數會比整場只用一套高很多。</p>
+      <p>隊伍搜尋：不換服裝時，從你全部的服裝逐一加人，每步用逐回合模擬留最好的 40 組，再逐一試著換人、調整順序與爆發的 SP 分配。換服裝時，改良的是整張行動表：先找一支好隊伍，隨機換掉 2～4 人再改良，從多個起點反覆做到沒有進步。同樣的設定會得到同樣的結果，但不保證是絕對最佳解，實際最佳可能再高一些；出手次數越多越明顯。</p>
       <p>強化等級與爆發：每套服裝 +0～+5 的 SP、冷卻與技能數值，以及爆發各階段的 SP 與加成，都用 BD2DB 的實際數值。</p>
       <p>釋放潛力：每套服裝的潛力樹節點可以設定開了幾個。「共同」節點（例如致命率）套用在這個角色的所有服裝，其餘節點只套用在這套服裝；技能潛能（大節點）在服裝下方的按鈕開關。</p>
       <p>等級與裝備：角色基礎數值用 100 等的數值；設定為未滿 100 等時，攻擊與生命依等級比例推估（目前沒有公開的成長數據）。裝備照 BD2DB 的裝備公式計算：主屬性依裝備等級，精煉加成 ＝ 精煉數值 ×（精煉分數＋6），副屬性每條依等級固定，專屬裝備另有依角色星級的額外屬性。沒設定裝備的角色預設用推薦配裝：照 BD2 Tactical Compendium 的裝備預設，依角色類型（標準輸出、固定傷害、依自身／敵人生命、輔助）選裝備與副屬性，精煉 24（Compendium 的前提是 18 以上）、UR4，防具依首領的攻擊類型選；沒有評估過的服裝改用 UR4 畢業配裝（精煉 24，副屬性致命傷害、攻擊%、致命率）。推薦以角色擁有的第一套有評估的服裝為準，要換成其他服裝的推薦，到「我的服裝」的裝備設定裡套用。</p>
       <p>首領：有 BD2DB 首領資料的關卡（目前的公會首領與魔物討伐第 74、80～86 期）會用首領的屬性抗性、弱點加成、SP 規則與各等級生命，並可勾選首領技能造成的狀態（防護罩、易傷、我方增減益）計入。</p>
-      <p>同一角色的不同服裝不會同時上場（黃金競技場例外）。遊戲裡同一角色每回合可以換服裝出手，這裡整場只用一套，所以出手次數多時會低估實際傷害。站位與攻擊範圍沒有計算。</p>
+      <p>同一角色的不同服裝不會同時上場（黃金競技場例外）。換服裝只考慮技能，沒有計算普通攻擊與擊退；「先發制人」的服裝當成一般出手，不另外在開戰前使用。站位與攻擊範圍沒有計算。</p>
     </div>
     <div class="modes" id="modeDocs"></div>
     <div class="card">
@@ -420,6 +430,7 @@ td.gap small{color:var(--t3)}
 
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
 <script src="engine.js"></script>
+<script src="search.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

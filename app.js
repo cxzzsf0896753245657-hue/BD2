@@ -136,7 +136,7 @@ function derive(c, cfg){
     _valsB:valsB, _burstMax:bu, _plusPot:plusPot, _ord:regen && !dealer ? 0 : dealer ? 2 : 1};
 }
 
-const SETTINGS = ['mode','boss','ev','tower','gboss','cuEl','aSize','sAll','sBorrow','sCond','sBurst','sTurns','sGearDef','sWp','sLance','sLanceT','sSpAuto','sSP','sRec','sMax','sSize','sDef','sAdvP','sRes'];
+const SETTINGS = ['mode','boss','ev','tower','gboss','cuEl','aSize','sAll','sBorrow','sCond','sSwap','sBurst','sTurns','sGearDef','sWp','sLance','sLanceT','sSpAuto','sSP','sRec','sMax','sSize','sDef','sAdvP','sRes'];
 
 function readSettings(){
   const v = id => {const e = $(id); return e.type === 'checkbox' ? e.checked : e.value};
@@ -168,119 +168,6 @@ const zhDates = t => String(t || '').replace(/\b(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug
 const noEn = t => String(t || '').replace(/「[A-Za-z][^」]*」/g, '');
 const guildName = (g, i) => g.zh && !/簡中|未確認/.test(g.zh) ? g.zh : `${g.name.replace(/\s*\(.*\)$/, '')}（英文名）`;
 const reqText = req => Object.entries(req).map(([e, n]) => `${EL[e]}屬性至少 ${n} 名`).join('、');
-
-/* ---------- 隊伍搜尋（分數一律由 engine.js 逐回合模擬） ---------- */
-/* 1. 集束搜尋：從全部服裝一次加一人，每步留最好的 40 組
-   2. 前段中差異夠大的隊伍做局部改良：換一人、調整出手順序、換爆發的 SP 分配方式，再試同時換兩人，直到不能更好
-   結果：[{score, team（出手順序）, policy}]，前五名是成員不同的隊伍 */
-const BEAM = 40, POLISH = 6, PAIR = 36, LEAD = 14;
-function solve(cfg, pool){
-  const reqE = cfg.req ? Object.entries(cfg.req) : [];
-  const lent = c => cfg.borrow && !owned.has(c.id);
-  for(const c of pool) c._solo = SIM.simulate([c], cfg);
-  // 預設出手順序：回 SP 的輔助、其他輔助、輸出（單人輸出低的先，讓高的吃到連鎖）
-  const byOrder = (a, b) => a._ord - b._ord || a._solo - b._solo;
-  let size = Math.min(cfg.size, cfg.sameCh ? pool.length : new Set(pool.map(c => c.ch)).size), tried = 0;
-  const lack = (team, extra = 0) => reqE.reduce((s, [e, n]) => s + Math.max(0, n - team.filter(c => c.el === e).length), 0) > size - team.length + extra;
-  const canAdd = (team, c) => !team.includes(c) && (cfg.sameCh || !team.some(p => p.ch === c.ch)) && !(lent(c) && team.filter(lent).length >= 2);
-  const keyOf = team => team.map(c => c.id).sort().join('|');
-  const found = new Map();   // 隊伍成員 → 目前最好的結果
-  const sim = (team, policy) => { tried++; const score = SIM.simulate(team, cfg, false, policy);
-    if(team.length === size){ const k = keyOf(team), o = found.get(k); if(!o || score > o.score) found.set(k, {score, team, policy}) }
-    return score };
-  const beamRun = k => {
-    let beam = [[]];
-    for(let step = 0; step < size; step++){
-      const next = new Map();
-      for(const team of beam) for(const c of pool){
-        if(!canAdd(team, c)) continue;
-        const t2 = [...team, c].sort(byOrder);
-        if(reqE.length && lack(t2)) continue;
-        const key = keyOf(t2); if(next.has(key)) continue;
-        tried++; next.set(key, [SIM.simulate(t2, k), t2]);
-      }
-      beam = [...next.values()].sort((a, b) => b[0] - a[0]).slice(0, BEAM).map(x => x[1]);
-      if(step === size - 1) for(const [, t2] of [...next.values()].sort((a, b) => b[0] - a[0]).slice(0, 400)) sim(t2, 0);
-    }
-  };
-  beamRun(cfg);
-  // 出手多次時，先把「只出手一次」的冠軍找出來當起點之一
-  const one = cfg.turns > 1 ? solve({...cfg, turns:1}, pool) : null;
-  if(one){ tried += one.tried; for(const r of one.best) sim(r.team, r.policy); for(const c of pool) c._solo = SIM.simulate([c], cfg) }
-  if(!found.size) return {best:[], size, tried};
-  const ranked = () => [...found.values()].sort((a, b) => b.score - a.score);
-  // 只調整出手順序與爆發分配
-  const reorder = r => {
-    let cur = r, better = true;
-    while(better){
-      better = false;
-      for(let p = 0; p < (cfg.spInf ? 1 : 4); p++) if(p !== cur.policy){ const s = sim(cur.team, p); if(s > cur.score * 1.000001){ cur = {score:s, team:cur.team, policy:p}; better = true } }
-      for(let i = 0; i < size; i++) for(let j = 0; j < size; j++) if(i !== j){
-        const t2 = cur.team.slice(); t2.splice(j, 0, ...t2.splice(i, 1));
-        const s = sim(t2, cur.policy); if(s > cur.score * 1.000001){ cur = {score:s, team:t2, policy:cur.policy}; better = true }
-      }
-    }
-    return cur;
-  };
-  const swap = (r, ps = [r.policy]) => {
-    let best = r;
-    for(let i = 0; i < size; i++){
-      const rest = r.team.filter((_, j) => j !== i);
-      for(const c of pool){
-        if(c === r.team[i] || !canAdd(rest, c)) continue;
-        const t2 = r.team.slice(); t2[i] = c;
-        if(reqE.length && lack(t2)) continue;
-        for(const p of ps){ const s = sim(t2, p); if(s > best.score * 1.000001) best = {score:s, team:t2, policy:p} }
-      }
-    }
-    return best;
-  };
-  // 同時換兩人：只從「出現在好隊伍裡」的服裝挑
-  const swap2 = r => {
-    const top = new Map();
-    for(const x of found.values()) for(const c of x.team) if(x.score > (top.get(c) || 0)) top.set(c, x.score);
-    const cand = [...top].sort((a, b) => b[1] - a[1]).slice(0, PAIR).map(x => x[0]);
-    let best = r;
-    for(let i = 0; i < size; i++) for(let j = i + 1; j < size; j++){
-      const rest = r.team.filter((_, k) => k !== i && k !== j);
-      for(const c of cand){
-        if(!canAdd(rest, c)) continue;
-        const r1 = [...rest, c];
-        for(const d of cand){
-          if(d === c || !canAdd(r1, d)) continue;
-          const t2 = r.team.slice(); t2[i] = c; t2[j] = d;
-          if(reqE.length && lack(t2)) continue;
-          const s = sim(t2, r.policy); if(s > best.score * 1.000001) best = {score:s, team:t2, policy:r.policy};
-        }
-      }
-    }
-    return best;
-  };
-  const done = new Set();
-  const climb = r => {
-    let cur = reorder(r);
-    while(!done.has(keyOf(cur.team))){ done.add(keyOf(cur.team)); const n = swap(cur); if(n === cur) break; cur = reorder(n) }
-    return cur;
-  };
-  // 起點至少差兩人，免得都收斂到同一隊
-  const starts = [];
-  for(const r of ranked()){ if(starts.every(x => r.team.filter(c => !x.team.includes(c)).length >= Math.min(2, size))) starts.push(r); if(starts.length >= POLISH) break }
-  // 再以每個主力輸出（單人輸出前 LEAD 名）各組一隊當起點，補上集束搜尋太早淘汰的核心
-  const lead = pool.filter(c => c._ord === 2).sort((a, b) => b._solo - a._solo).slice(0, LEAD);
-  for(const c of lead){
-    const have = ranked().find(r => r.team.includes(c)); if(have){ starts.push(have); continue }
-    const t0 = ranked()[0].team; let best = null;
-    for(let i = 0; i < size; i++){ const rest = t0.filter((_, j) => j !== i); if(!canAdd(rest, c)) continue;
-      const t2 = [...rest, c].sort(byOrder); if(reqE.length && lack(t2)) continue; const v = sim(t2, 0); if(!best || v > best.score) best = {score:v, team:t2, policy:0} }
-    if(best) starts.push(best);
-  }
-  if(one) starts.push(...one.best.slice(0, 2).map(r => found.get(keyOf(r.team))));
-  starts.forEach(climb);
-  for(let k = 0; k < 4 && size > 1; k++){ const cur = ranked()[0]; let n = cfg.spInf ? cur : swap(cur, [0, 1, 2]); if(n === cur) n = swap2(cur); if(n.score <= cur.score * 1.000001) break; climb(n) }
-  // 前段隊伍各自調好順序再排前五名
-  for(let k = 0; k < 2; k++) ranked().slice(0, 10).forEach(reorder);
-  return {best:ranked().slice(0, 5), size, tried};
-}
 
 /* ---------- 關卡 ---------- */
 function guildBosses(){ return (M.guild?.stages || []).slice().reverse() }
@@ -336,7 +223,7 @@ function cfgNow(){
     def: st.tower?.def ?? n('sDef'), advP:n('sAdvP'), pvp:st.mode === 'arena',
     turns:Math.max(1, Math.min(st.maxTurns || 20, n('sTurns') || 1)), burst:s.sBurst, gearDef:st.noGear ? 'none' : s.sGearDef, noGear:!!st.noGear, noCd:!!st.noCd, wp:st.tpl ? n('sWp') : 0, res:st.tpl?.res ?? st.res ?? n('sRes'), bossAtk:st.tpl?.atk || st.bossAtk, bossOn,
     helper:st.mode === 'guild' && n('sLance') > 0 && HELP.Lancelot ? {lv:n('sLance'), from:Math.max(1, n('sLanceT') || 1), data:HELP.Lancelot} : null,
-    cond:s.sCond, all:s.sAll, enemy:st.el, req:st.req, only:st.only, spInf:!!st.spInf, sameCh:!!st.sameCh, borrow:!!st.borrow, mode:st.mode, st};
+    owned, cond:s.sCond, swap:s.sSwap && st.mode !== 'arena', all:s.sAll, enemy:st.el, req:st.req, only:st.only, spInf:!!st.spInf, sameCh:!!st.sameCh, borrow:!!st.borrow, mode:st.mode, st};
 }
 const BOSS_ZH = {all:'', physical:'物理', magic:'魔法', fire:'火屬性', water:'水屬性', wind:'風屬性', light:'光屬性', dark:'暗屬性'};
 function presetLabel(p){
@@ -402,39 +289,92 @@ function pickPool(cfg){
   if(cfg.all) cfg.borrow = false;
   return {pool: pool.map(c => derive(c, cfg)), note};
 }
+let job = 0, stopNow = false, cancel = () => {};
 function run(){
   saveSettings();
-  const cfg = cfgNow();
+  const cfg = cfgNow(), id = ++job; stopNow = false; cancel(); cancel = () => {};
   const {pool, note} = pickPool(cfg);
+  const useSwap = cfg.swap && cfg.turns > 1;
   $('results').innerHTML = '<div class="card empty" style="grid-column:1/-1">計算中…</div>';
-  setTimeout(() => {
-    const t0 = performance.now();
-    const {best, size, tried} = solve(cfg, pool);
-    const ms = Math.round(performance.now() - t0);
-    $('resHead').innerHTML = `<span class="badge acc">${esc(MODE_NAME[cfg.mode])}</span><span class="badge">${esc(cfg.st.name)}</span><span class="badge">${size} 人</span><span>從 ${pool.length} 套服裝搜尋，模擬 ${tried.toLocaleString()} 次、每次出手 ${cfg.turns} 回（${(ms / 1000).toFixed(1)} 秒）</span>${note ? `<span class="warn-t">${esc(note)}</span>` : ''}`;
-    if(!best.length){
+  const t0 = performance.now();
+  const head = (r, live) => {
+    const how = `從 ${pool.length} 套服裝搜尋，模擬 ${r.tried.toLocaleString()} 次、每人出手 ${cfg.turns} 次${useSwap ? '、可換服裝' : ''}（${((performance.now() - t0) / 1000).toFixed(1)} 秒）`;
+    $('resHead').innerHTML = `<span class="badge acc">${esc(MODE_NAME[cfg.mode])}</span><span class="badge">${esc(cfg.st.name)}</span><span class="badge">${r.size} 人</span><span>${how}</span>`
+      + (live != null ? `<span class="prog"><i style="width:${Math.round(live * 100)}%"></i></span><span>搜尋更好的隊伍中 ${Math.round(live * 100)}%</span><button type="button" class="btn sm" id="stopRun">停止，用目前結果</button>` : '')
+      + (note ? `<span class="warn-t">${esc(note)}</span>` : '');
+    if(live != null) $('stopRun').onclick = () => { stopNow = true };
+  };
+  const show = r => {
+    if(!r.best.length){
       $('results').innerHTML = `<div class="card empty" style="grid-column:1/-1">${cfg.req ? `你的服裝湊不出「${esc(reqText(cfg.req))}」的隊伍，可以勾選「不限擁有」看看。` : `在起始 SP ${cfg.sp} 的限制下找不到可行的隊伍，試著提高起始 SP 或減少人數。`}</div>`;
       return;
     }
-    const top = best[0].score;
-    $('results').innerHTML = best.map((r, i) => teamCard(i + 1, r, cfg, top)).join('');
-  }, 30);
+    const top = r.best[0].score;
+    $('results').innerHTML = r.best.map((x, i) => teamCard(i + 1, x, cfg, top)).join('');
+  };
+  if(!useSwap){ setTimeout(() => { if(id !== job) return; const r = solve(cfg, pool); head(r); show(r) }, 30); return }
+  // 換服裝的搜尋比較久：TASKS 組種子分給背景執行緒，找到更好的就先更新；不能開背景執行緒時在這裡分段算
+  const res = [], prog = Array(TASKS).fill(0), ws = []; let shown = 0, last = 0, over = false;
+  const finish = () => { over = true; ws.forEach(w => w.terminate()); const r = mergeBest(res.filter(Boolean)); head(r); show(r) };
+  const update = (k, done, r, end) => {
+    res[k] = r; prog[k] = end ? 1 : done;
+    if(stopNow || prog.every(x => x === 1)) return finish();
+    if(performance.now() - last < 400) return; last = performance.now();
+    const m = mergeBest(res.filter(Boolean)); head(m, prog.reduce((a, b) => a + b, 0) / TASKS);
+    if(m.best.length && m.best[0].score > shown * 1.000001){ shown = m.best[0].score; show(m) }
+  };
+  const inPage = () => {
+    let k = 0, g = solveSwap(cfg, pool, 0);
+    const tick = () => {
+      if(id !== job || over) return;
+      const t = performance.now();
+      do {
+        const x = g.next();
+        if(x.done){ update(k, 1, x.value, true); if(over || ++k >= TASKS) return; g = solveSwap(cfg, pool, k) }
+        else if(x.value && (stopNow || performance.now() - last > 400)) update(k, x.value.done, x.value.result());
+      } while(!over && performance.now() - t < 40);
+      setTimeout(tick, 0);
+    };
+    setTimeout(tick, 30);
+  };
+  try {
+    const {st, ...plain} = cfg, unpack = r => ({...r, best:r.best.map(x => ({...x, team:x.team.map(i => pool[i]), sched:x.sched?.map(row => row.map(([i, c]) => [i, pool[c]]))}))});
+    let next = 0, alive = false;
+    const n = Math.min(TASKS, Math.max(1, (navigator.hardwareConcurrency || 2) - 1));
+    cancel = () => ws.forEach(w => w.terminate());
+    for(let q = 0; q < n; q++){
+      const w = new Worker('worker.js'); ws.push(w);
+      const give = () => { if(next < TASKS) w.postMessage({cfg:plain, pool, seed:next++}) };
+      w.onmessage = ({data:d}) => { alive = true; if(id !== job || over) return; update(d.seed, d.done, unpack(d.r), d.end); if(d.end && !over) give() };
+      w.onerror = e => { e.preventDefault?.(); if(alive || over) return; over = true; ws.forEach(x => x.terminate()); over = false; alive = true; inPage() };
+      give();
+    }
+  } catch { ws.forEach(w => w.terminate()); inPage() }
 }
-function teamCard(rank, {team, policy}, cfg, top){
-  const r = SIM.simulate(team, cfg, true, policy);
+// 換服裝時的操作表：每次出手照順序列出要用的服裝
+function rotation(r){
+  const by = new Map(); let sp = {};
+  for(const x of r.log){ if(x.end){ sp[x.t] = x.sp; continue } if(x.skip || x.i == null) continue; if(!by.has(x.t)) by.set(x.t, []); by.get(x.t).push(x) }
+  return `<div class="rot">${[...by].map(([t, l]) => `<div class="rot-r"><b>第 ${t} 回合</b><ol>${l.map((x, k) => `<li><i>${k + 1}</i>${av(x.c)}<span>${esc(x.c.zco || x.c.co)}<small>${esc(x.c.zch || x.c.ch)}${x.bl ? `・爆發 ${x.bl}` : ''}${x.dmg ? `・${fmt(x.dmg)}` : ''}</small></span></li>`).join('')}</ol></div>`).join('')}</div>`;
+}
+function teamCard(rank, {team, policy, sched}, cfg, top){
+  const r = SIM.simulate(team, cfg, true, policy, sched);
+  // 每位隊員實際用到的服裝（沒換服裝時就是原本那套）
+  const used = team.map((c, i) => { const l = [...r.per[i].co.values()]; return l.length ? l : [{c, dmg:0, acts:0, burst:0}] });
+  const lentAt = i => cfg.borrow && used[i].some(x => !owned.has(x.c.id));
   const tot = i => r.per[i].dmg + r.per[i].dot;
   const max = Math.max(...team.map((c, i) => tot(i)), 1);
-  const mem = r.seq.map((c, i) => {
-    const pr = r.per[i], d = tot(i);
-    const lent = cfg.borrow && !owned.has(c.id) ? ' <span class="badge warn">借用</span>' : '';
-    const sp = cfg.spInf ? '' : `・SP ${c.sp}`;
-    const lvb = ` <span class="badge">+${c.lv}</span>`;
-    const bu = pr.burst ? ` <span class="badge acc">爆發 ${pr.burst}</span>` : '';
+  const mem = team.map((c0, i) => {
+    const pr = r.per[i], d = tot(i), u = used[i], c = u.slice().sort((a, b) => b.dmg - a.dmg)[0].c;
+    const lent = lentAt(i) ? ' <span class="badge warn">借用</span>' : '';
     const act = cfg.turns > 1 ? `・出手 ${pr.acts} 次` : (pr.acts ? '' : '・<span class="warn-t">沒出手</span>');
+    const info = sched
+      ? `<b>${esc(c.zch || c.ch)}</b><small>${elChip(c.el)}${pr.acts ? u.map(x => `${esc(x.c.zco || x.c.co)} +${x.c.lv}${x.acts > 1 ? ` ×${x.acts}` : ''}`).join('、') : '<span class="warn-t">沒出手</span>'}${lent}</small>`
+      : `<b>${esc(nameOf(c))}</b><small>${elChip(c.el)} <span class="badge">+${c.lv}</span>${pr.burst ? ` <span class="badge acc">爆發 ${pr.burst}</span>` : ''} ${esc(ROLE[c.role] || c.role || '')}${cfg.spInf ? '' : `・SP ${c.sp}`}${act}${lent}</small>`;
     const meter = d > 0
       ? `<div class="meter"><div class="bar"><i style="width:${(d / max * 100).toFixed(1)}%"></i></div><div>${fmt(d)}（${Math.round(d / (r.total || 1) * 100)}%）${pr.dot ? `<br><small>持續傷害 ${fmt(pr.dot)}</small>` : ''}</div></div>`
-      : `<div class="meter">${esc(supportLine(c, cfg))}</div>`;
-    return `<div class="mem"><div class="n">${i + 1}</div>${av(c)}<div class="who"><b>${esc(nameOf(c))}</b><small>${elChip(c.el)}${lvb}${bu} ${esc(ROLE[c.role] || c.role || '')}${sp}${act}${lent}</small></div>${meter}</div>`;
+      : `<div class="meter">${esc(([...new Set(u.map(x => supportLine(x.c, cfg, x.burst)))].filter((x, k, l) => x !== NO_FX || l.length === 1)).join('；'))}</div>`;
+    return `<div class="mem"><div class="n">${i + 1}</div>${av(c)}<div class="who">${info}</div>${meter}</div>`;
   });
   // 逐回合明細
   const lines = [];
@@ -451,29 +391,31 @@ function teamCard(rank, {team, policy}, cfg, top){
   if(r.helper) notes.push(`<li>盟友蘭斯洛特 Lv${cfg.helper.lv}（從我方第 ${cfg.helper.from} 次出手起）另外造成 ${fmt(r.helper)}，已算進總傷害；隊員的傷害條不含這部分。</li>`);
   if(!cfg.pvp && cfg.turns >= 6) notes.push('<li>第 11 回合起計入死亡時間（每 2 回合雙方各加攻擊 +100%、防禦 −100%、增傷 +50%）。</li>');
   if(cfg.bossOn.length) notes.push(`<li>計入的首領效果：${esc(cfg.bossOn.map(p => p.label).join('、'))}</li>`);
-  const miss = [...new Set(team.flatMap(c => c.efNotes || []))];
+  const miss = [...new Set(used.flat().flatMap(x => x.c.efNotes || []))];
   if(miss.length) notes.push(`<li>沒有算進去：${esc(miss.join('、'))}</li>`);
   const extra = [];
   if(cfg.req) extra.push(`符合${reqText(cfg.req)}`);
   if(cfg.mode === 'castle') extra.push(`最高單次出手 ${fmt(r.maxOne)}`);
-  if(cfg.borrow){ const b = team.filter(c => !owned.has(c.id)).length; extra.push(`借用 ${b} 名，支援獎勵 ${[4, 3, 0][b]}`) }
+  if(cfg.borrow){ const b = team.filter((c, i) => lentAt(i)).length; extra.push(`借用 ${b} 名，支援獎勵 ${[4, 3, 0][b]}`) }
   const spTxt = cfg.spInf ? 'SP 不限' : `花費 SP ${r.spUsed}（起始 ${cfg.sp}、每次出手前 +${cfg.spRec}${r.spGain ? `、技能回復 +${r.spGain}` : ''}）`;
   return `<div class="card team${rank === 1 ? ' first' : ''}"><div class="team-h"><span class="rank">第 ${rank} 名</span><span class="score">${fmt(r.total)}</span><span class="muted">出手 ${cfg.turns} 回的總傷害・${rank > 1 ? `第一名的 ${Math.round(r.total / top * 100)}%・` : ''}${spTxt}</span></div>
-  <div class="faces">${r.seq.map(c => av(c)).join('')}</div>
+  ${sched ? rotation(r) : `<div class="faces">${r.seq.map(c => av(c)).join('')}</div>`}
   ${extra.length ? `<div class="muted" style="font-size:13px;margin-bottom:6px">${esc(extra.join('・'))}</div>` : ''}
   ${mem.join('')}
-  <details><summary>計算依據（出手順序 1→${r.seq.length}，逐回合）</summary>${cfg.pvp ? '' : '<p class="note">回合照遊戲算：我方在 1、3、5…回合出手，敵方在 2、4…回合。</p>'}<ul class="why">${lines.join('')}${notes.join('')}</ul></details></div>`;
+  <details><summary>計算依據（${sched ? '' : `出手順序 1→${r.seq.length}，`}逐回合）</summary>${cfg.pvp ? '' : '<p class="note">回合照遊戲算：我方在 1、3、5…回合出手，敵方在 2、4…回合。</p>'}<ul class="why">${lines.join('')}${notes.join('')}</ul></details></div>`;
 }
 // 沒造成傷害的隊員：列出它給隊伍或首領的效果（跟逐回合模擬用同一份 BD2DB 戰鬥模型）
 const EF_ZH = {'ATK%':'攻擊', 'MATK%':'魔攻', CR:'致命率', CDMG:'致命傷害', ADMG:'屬性傷害', ChainDMG:'連鎖傷害', 'stat:DEF':'防禦', 'stat:MDEF':'魔防'};
-function supportLine(c, cfg){
+const NO_FX = '沒有直接影響傷害的效果（治療、護盾、嘲諷等）';
+function supportLine(c, cfg, bl = 0){
   if((c.ef || []).some(e => e.k === 'dmg') && cfg.only && c.dt !== cfg.only) return `${c.dt === 'Magic' ? '魔法' : '物理'}傷害在這裡無效，只算輔助效果`;
-  const vals = c._valsB?.[c._bl || 0] || {};
+  const vals = c._valsB?.[bl] || {};
   const v = r => typeof r === 'string' ? vals[r] : r;
   const bits = [];
   for(const e of c.ef || []){
-    if(e.cond && !cfg.cond && !['plusIsOpend'].includes(e.cond.t)) continue;
-    const n = v(e.v ?? e.base);
+    if(e.cond && e.mode !== 'boolean' && !cfg.cond && !['plusIsOpend'].includes(e.cond.t)) continue;
+    const n = v(e.mode === 'boolean' ? (e.cond?.t === 'targetIsLight' && cfg.enemy === 'Light' ? e.tv : e.fv) : e.v ?? e.base);
+    if(e.k === 'sp' && e.scope === 'skillCost'){ if(!cfg.spInf && n && e.op === 'minus') bits.push(`${e.tgt === 'team' ? '隊' : '自身'} SP 消耗 −${n}`); continue }
     if(e.k === 'sp' && !cfg.spInf && n && e.op !== 'minus') bits.push(`回 SP ${n}`);
     if(e.k !== 'mod' || !n) continue;
     const enemy = e.tgt === 'enemy' || e.side === 'enemy';
@@ -482,7 +424,7 @@ function supportLine(c, cfg){
     bits.push(`${enemy ? '敵' : e.tgt === 'next' ? '下一位' : '隊'}${lab}${/^stat:/.test(e.b) ? ' −' : ' +'}${Math.abs(n)}%`);
   }
   if((c.summons || []).length) bits.push(`召喚${c.summons.map(x => x.n).join('、')}`);
-  return bits.length ? [...new Set(bits)].join('・') : '沒有直接影響傷害的效果（治療、護盾、嘲諷等）';
+  return bits.length ? [...new Set(bits)].join('・') : NO_FX;
 }
 
 /* ---------- 我的服裝 ---------- */
@@ -758,7 +700,7 @@ async function boot(){
   updateOwn();
   route();
   window.claude?.hot?.snapshot?.(() => ({settings: readSettings()}));
-  if(typeof globalThis.__test === 'function') globalThis.__test({run, solve, cfgNow, stageNow, pickPool, renderStage, renderRoster, renderData, setOwned: ids => { owned = new Set(ids) }});
+  if(typeof globalThis.__test === 'function') globalThis.__test({run, cfgNow, stageNow, pickPool, renderStage, renderRoster, renderData, setOwned: ids => { owned = new Set(ids) }});
 }
 boot();
 }

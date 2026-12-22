@@ -28,7 +28,7 @@ jobs:
       - name: 只放網站需要的檔案
         run: |
           mkdir -p _site
-          cp index.html app.js engine.js _site/
+          cp index.html app.js engine.js search.js worker.js _site/
           cp -r data img _site/
           touch _site/.nojekyll
       - uses: actions/configure-pages@v5

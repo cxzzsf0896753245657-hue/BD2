@@ -32,6 +32,15 @@ near('SP 不夠就不出手', run([unit({sp:9, ef:[hit()]})], {sp:5}), 0);
 near('SP 消耗減少', run([unit({cid:'B', cd:99, ef:[{when:'afterAction', k:'sp', op:'minus', scope:'skillCost', tgt:'team', side:'ally', v:2, dur:2}]}), unit({sp:7, ef:[hit()]})], {sp:5}), 1000);
 near('競技場每回合都出手、連鎖不重置', run([unit({ef:[hit()]})], {turns:2, pvp:true, noCd:true}), 2100);
 near('第 11 回合起死亡時間一層', run([unit({cd:10, ef:[hit()]})], {turns:6}), 1000 + 1000 * 2 * 1.5);
+// 換服裝出手：兩套冷卻 9 的服裝輪流用；同角色的增益換服裝後仍在；不換時結果和行動表寫同一套一樣
+{ const a = unit({cid:'A', cd:9, ef:[hit()]}), b = unit({cid:'B', cd:9, ef:[hit(200)]}), d = unit({cid:'D', cd:9, ef:[buff({tgt:'self', dur:4})]});
+  const sc = rows => SIM.simulate([a], cfg({turns:rows.length}), false, 0, rows.map(c => c ? [[0, c]] : []));
+  near('換服裝各自算冷卻', sc([a, b]), 3000);
+  near('同一套還在冷卻就不能用', sc([a, a]), 1000);
+  near('自身增益換服裝後仍有效', sc([d, a]), 2000);
+  const h = unit({cid:'H', cd:9, ef:[{when:'afterAction', k:'cd', op:'minus', tgt:'next', v:7}]});
+  near('縮短下一位所有服裝的冷卻', SIM.simulate([a, h], cfg({turns:3}), false, 0, [[[0, a]], [[1, h], [0, b]], [[0, a]]]), 4000);
+  near('行動表與整場一套相同', SIM.simulate([d, a], cfg({turns:3}), false, 1, [1, 2, 3].map(() => [[0, d], [1, a]])), SIM.simulate([d, a], cfg({turns:3}), false, 1)); }
 // 每套服裝單獨跑 6 次出手，不能出現 NaN 或負值
 const gcfg = cfg({turns:6, enemy:'Fire', cond:true});
 for(const c of DATA('costumes')) for(let bl = 0; bl <= (c.bursts || []).length; bl++){
